@@ -12685,7 +12685,7 @@ function twinSet(p, t) {
   for (const k of ['skin', 'shirt', 'shorts', 'shoe', 'hair']) { const c = twC(t[k]); if (c) { o[k] = c; n++; } }
   if (n < 3) return; const prevUse = p.twinUse; p.twin = o; p.twinUse = prevUse === 'renkli' || prevUse === 'foto' ? prevUse : 'kapali';
   const done = () => { try { Store.touch('player', p); persist(); } catch (e) { } twinBufKey = null; twinPreview(p); };
-  if (t.views && typeof t.views === 'object') twinBake(p, t.views).then(ok => { if (ok) toast('Fotoğraflı ikiz hazırlandı.'); done(); }).catch(e => { console.warn('ikiz kaplama', e); done(); });
+  if ((t.views && typeof t.views === 'object') || Array.isArray(t.views360)) twinBake(p, t.views || {}, Array.isArray(t.views360) ? t.views360.slice(0, 24) : []).then(ok => { if (ok) toast('Fotoğraflı ikiz hazırlandı.'); done(); }).catch(e => { console.warn('ikiz kaplama', e); done(); });
   else done();
 }
 function twinOf(p) { const pl = p || (typeof player === 'function' && player()); return pl && pl.twin && pl.twin.skin && (pl.twinUse === 'renkli' || pl.twinUse === 'foto') ? pl.twin : null; }
@@ -12710,28 +12710,35 @@ function twMesh() {
   const R = hmBuild(Pp, on, hmParams()); return { P: R.P.slice(), N: R.N.slice(), J: ev.sk.J, nv: HMF.nv };
 }
 const twImg = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
-async function twinBake(p, views) {
+async function twinBake(p, views, extra) {
   const M = twMesh(); if (!M) return false; const { P, N, J, nv } = M, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const hz = v => { const l = Math.hypot(v[0], v[2]) || 1; return [v[0] / l, 0, v[2] / l]; }, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-  const right = hz(sub(J.shR, J.shL)), fwd = hz(sub(mid3(J.toeR, J.toeL), mid3(J.heelR, J.heelL))), S = getCtx().shootSide || 'R';
-  const MAP = { nose: J.head, earR: J.head, earL: J.head, shR: J.shR, shL: J.shL, elR: J.elR, elL: J.elL, wrR: J.wrR, wrL: J.wrL, hipR: J.hipR, hipL: J.hipL, knR: J.knR, knL: J.knL, anR: J.anR, anL: J.anL, heelR: J.heelR, heelL: J.heelL, toeR: J.toeR, toeL: J.toeL };
-  const acc = new Float32Array(nv * 4); const dbg = (window.__twd = {});
-  for (const role of ['front', 'side', 'back']) { const V = views[role]; if (!V || !V.src || !V.pts) continue; let im; try { im = await twImg(V.src); } catch (e) { continue; }
+  const Lm = hz(sub(J.shL, J.shR)), fm = hz(sub(mid3(J.toeR, J.toeL), mid3(J.heelR, J.heelL))), S = getCtx().shootSide || 'R', Hs = Math.abs(J.head[1] - J.anR[1]) / 1.6;
+  const off = (p0, v, k) => [p0[0] + v[0] * k * Hs, p0[1] + v[1] * k * Hs, p0[2] + v[2] * k * Hs];
+  const MAP = { nose: off(off(J.head, fm, 0.1), [0, 1, 0], -0.02), eyeL: J.eyeL, eyeR: J.eyeR, earL: off(J.head, Lm, 0.075), earR: off(J.head, Lm, -0.075), shR: J.shR, shL: J.shL, elR: J.elR, elL: J.elL, wrR: J.wrR, wrL: J.wrL, hipR: J.hipR, hipL: J.hipL, knR: J.knR, knL: J.knL, anR: J.anR, anL: J.anL, heelR: J.heelR, heelL: J.heelL, toeR: J.toeR, toeL: J.toeL };
+  /* tüm görüntüler tek listede: açı (0 = kameraya bakış), tür (vücut/baş) */
+  const list = []; const A0 = { front: 0, back: 180, side: S === 'R' ? 270 : 90 };
+  for (const role of ['front', 'side', 'back']) if (views && views[role]) list.push(Object.assign({ kind: 'body', ang: A0[role] }, views[role]));
+  for (const v of (extra || [])) if (v && v.src && v.pts) list.push(v);
+  const hasHead = list.some(v => v.kind === 'head'), tagv = HMF.tagv, acc = new Float32Array(nv * 4); const dbg = (window.__twd = { n: list.length });
+  for (const V of list) { let im; try { im = await twImg(V.src); } catch (e) { continue; }
     const W = V.w || im.naturalWidth, H = V.h || im.naturalHeight, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, W, H); const D = g.getImageData(0, 0, W, H).data;
-    const hAx = role === 'side' ? fwd : right, camDir = role === 'front' ? fwd : role === 'back' ? [-fwd[0], 0, -fwd[2]] : (S === 'R' ? right : [-right[0], 0, -right[2]]);
-    /* doğrusal uydurma: görüntü x = a·(yatay eksen) + b, y = c·(yükseklik) + d — işaret serbest (ayna/yan otomatik) */
-    const fit = (xs, ys) => { const n = xs.length, mx = xs.reduce((s, v) => s + v, 0) / n, my = ys.reduce((s, v) => s + v, 0) / n; let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; } const a = sxx > 1e-9 ? sxy / sxx : 0; return [a, my - a * mx]; };
-    const keys = Object.keys(V.pts).filter(k => MAP[k] && !(role === 'side' && /L$/.test(k) !== (S === 'L') && /[RL]$/.test(k)));
-    const ks = keys.filter(k => k !== 'nose' && (role === 'side' || !/^ear/.test(k))); if (ks.length < 5) continue;
-    const [ax, bx] = fit(ks.map(k => dot(MAP[k], hAx)), ks.map(k => V.pts[k][0] * W)), [ay, by] = fit(ks.map(k => MAP[k][1]), ks.map(k => V.pts[k][1] * H));
-    dbg[role] = { ks: ks.length, ax, ay, bx, by }; if (!(Math.abs(ax) > 0) || !(ay < 0)) continue;
-    /* görünürlük: kaba derinlik tamponu (kameraya en yakın yüzey boyanır, arkada kalan yer boyanmaz) */
-    const G = 96, gw = Math.ceil(W / (H / G)), zb = new Float32Array(gw * G).fill(-1e9), cell = H / G, px = new Float32Array(nv * 2), dz = new Float32Array(nv);
+    const a = (+V.ang || 0) * Math.PI / 180, sa = Math.sin(a), ca = Math.cos(a);
+    const camDir = [sa * Lm[0] + ca * fm[0], 0, sa * Lm[2] + ca * fm[2]], hAx = [ca * Lm[0] - sa * fm[0], 0, ca * Lm[2] - sa * fm[2]], head = V.kind === 'head';
+    const near = Math.abs(sa) > 0.7 ? (sa > 0 ? 'L' : 'R') : null, HK = ['nose', 'eyeR', 'eyeL', 'earR', 'earL', 'shR', 'shL'];
+    const ks = Object.keys(V.pts).filter(k => MAP[k] && (!head || HK.includes(k)) && (!near || !/[RL]$/.test(k) || k.endsWith(near)) && (head || !/^(nose|eye)/.test(k) || Math.abs(sa) < 0.9) && !(Math.abs(a) > 0 && ca < -0.3 && /^(nose|eye)/.test(k)));
+    if (ks.length < (head ? 3 : 5)) continue;
+    const fit = (xs, ys) => { const n = xs.length, mx = xs.reduce((s, v) => s + v, 0) / n, my = ys.reduce((s, v) => s + v, 0) / n; let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; } const k = sxx > 1e-9 ? sxy / sxx : 0; return [k, my - k * mx]; };
+    let [ax, bx] = fit(ks.map(k => dot(MAP[k], hAx)), ks.map(k => V.pts[k][0] * W)); const [ay, by] = fit(ks.map(k => MAP[k][1]), ks.map(k => V.pts[k][1] * H));
+    if (!(ay < 0)) continue; { /* tek ölçek: yatay ve dikey piksel/metre aynı (poz farkı yatayı bozmasın) */ ax = -ay * Math.sign(ax || 1); const mx = ks.reduce((s, k) => s + dot(MAP[k], hAx), 0) / ks.length, mu = ks.reduce((s, k) => s + V.pts[k][0] * W, 0) / ks.length; bx = mu - ax * mx; }
+    dbg[V.kind + Math.round(+V.ang || 0)] = { ks: ks.length, ax: Math.round(ax), ay: Math.round(ay) };
+    const G = 96, cell = H / G, gw = Math.ceil(W / cell), zb = new Float32Array(gw * G).fill(-1e9), px = new Float32Array(nv * 2), dz = new Float32Array(nv);
     for (let i = 0; i < nv; i++) { const q = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]; const x = ax * dot(q, hAx) + bx, y = ay * q[1] + by; px[i * 2] = x; px[i * 2 + 1] = y; dz[i] = dot(q, camDir);
       const gx = Math.floor(x / cell), gy = Math.floor(y / cell); if (gx >= 0 && gy >= 0 && gx < gw && gy < G) { const j = gy * gw + gx; if (dz[i] > zb[j]) zb[j] = dz[i]; } }
-    const tol = 0.035 * Math.abs(J.head[1] - J.anR[1]) / 1.6;
-    for (let i = 0; i < nv; i++) { const x = px[i * 2], y = px[i * 2 + 1]; if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue; const gx = Math.floor(x / cell), gy = Math.floor(y / cell), j = gy * gw + gx; if (dz[i] < zb[j] - tol) continue;
-      const nd = N[i * 3] * camDir[0] + N[i * 3 + 1] * camDir[1] + N[i * 3 + 2] * camDir[2]; if (nd <= 0.15) continue; const w = nd * nd * (role === 'side' ? 0.7 : 1);
+    const tol = 0.035 * Hs;
+    for (let i = 0; i < nv; i++) { const tg = tagv ? tagv[i] : -1, isHead = tg === 1 || tg === 2; if (head && !isHead) continue;
+      const x = px[i * 2], y = px[i * 2 + 1]; if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue; const gx = Math.floor(x / cell), gy = Math.floor(y / cell), j = gy * gw + gx; if (dz[i] < zb[j] - tol) continue;
+      const nd = N[i * 3] * camDir[0] + N[i * 3 + 1] * camDir[1] + N[i * 3 + 2] * camDir[2]; if (nd <= 0.15) continue; const w = nd * nd * (head ? 3 : hasHead && isHead ? 0.25 : 1);
       const o = ((y | 0) * W + (x | 0)) * 4; acc[i * 4] += D[o] * w; acc[i * 4 + 1] += D[o + 1] * w; acc[i * 4 + 2] += D[o + 2] * w; acc[i * 4 + 3] += w; } }
   let seen = 0; for (let i = 0; i < nv; i++) if (acc[i * 4 + 3] > 0) seen++; dbg.seen = seen / nv; if (seen < nv * 0.12) return false;
   /* görünmeyen yerler (koltuk altı, kol içi, tepe): komşulardan doldurulur */
@@ -13574,7 +13581,7 @@ function stepCtl(k) {
   const b = [];
   if (s.media !== 'image') b.push(`<button class="btn sm pri" data-pick="${k}" data-kind="video">🎥 ${L('Video seç', 'Pick video')}</button>`);
   if (s.media === 'both') b.push(`<button class="btn sm" data-pick="${k}" data-kind="image">📷 ${L('Foto seç', 'Pick photo')}</button>`);
-  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) b.push(`<button class="btn sm" data-live="${k}">🔴 ${L('Canlı çekim', 'Live capture')}</button>`);
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) b.push(`<button class="btn sm" data-live="${k}">🔴 ${L('Canlı çekim', 'Live capture')}</button>`); if (navigator.mediaDevices && STEPS[k] && STEPS[k].role === 'front') b.push(`<button class="btn sm" data-r360="body">🔄 ${L('360 ikiz çekimi', '360 twin capture')}</button>`);
   let st = '';
   if (m) {
     if (m.status === 'err') st = `<p class="note bad">${esc(m.errMsg || '')}</p>`;
@@ -13664,7 +13671,7 @@ document.addEventListener('click', async e => {
   else if (d.side) { SS.ath.side = d.side; ssSave(); reanalyze(); render(); }
   else if (d.skill) { SS.skill = d.skill; ssSave(); reanalyze(); render(); }
   else if (d.model) { SS.model = d.model; ssSave(); render(); }
-  else if (d.live) liveOpen(d.live);
+  else if (d.live) liveOpen(d.live); else if (d.r360) r3Open(d.r360);
   else if (d.pick) pickFile(d.pick, d.kind);
   else if (d.edit) openEdit(d.edit, d.mode);
   else if (d.fps) { const [k, mode] = d.fps.split(':'); const m = SS.media[k]; if (m) { if (m.fpsMode !== mode) { m.fpsMode = mode; if (m.status === 'done' && m.kind === 'video') { try { await processMedia(k); } catch (er) { m.status = 'err'; m.errMsg = er.message; render(); } } else render(); } } else { SS.media[k] = null; SS._fps = SS._fps || {}; SS._fps[k] = mode; render(); } }
@@ -14836,9 +14843,9 @@ function twPatch(g, W, H, x, y, r) {
   const med = a => a.sort((p, q) => p - q)[a.length >> 1]; return [med(R), med(G), med(B)];
 }
 function twMed(list) { const ok = list.filter(Boolean); if (!ok.length) return null; const o = [0, 1, 2].map(c => ok.map(v => v[c]).sort((p, q) => p - q)[ok.length >> 1]); return o.map(v => Math.round(v)); }
-function twinFromImage(cv, Ls, w, h) {
+function twinFromImage(cv, Ls, w, h, pts) {
   const g = cv.getContext('2d', { willReadFrequently: true }), W = cv.width, H = cv.height, sx = W / (w || W), sy = H / (h || H);
-  const P = k => { const q = lmGet(Ls, k); return [q[0] * W, q[1] * H]; }, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const P = k => { const q = pts ? pts[k] : lmGet(Ls, k); return [q[0] * W, q[1] * H]; }, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const sh = mid(P('shR'), P('shL')), hp = mid(P('hipR'), P('hipL')), tr = dist(sh, hp); if (!(tr > 20)) return null;
   const pt = (q, r) => twPatch(g, W, H, q[0], q[1], r), u = tr * 0.035, nose = P('nose'), ear = mid(P('earR'), P('earL'));
   const shirt = twMed([pt(lerp(sh, hp, 0.35), u * 1.6), pt(lerp(sh, hp, 0.55), u * 1.6), pt(lerp(P('shR'), P('hipR'), 0.4), u), pt(lerp(P('shL'), P('hipL'), 0.4), u)]);
@@ -14855,7 +14862,7 @@ async function twinSample() {
     try { const c = await postStill(m); const t = twinFromImage(c, m.res.a.Ls, m.w, m.h); if (t) got[role] = t; } catch (e) { console.warn('ikiz', e); } }
   const src = got.front || got.side || got.back; if (!src) return null;
   /* fotoğraflı ikiz için: iskelet çizilmemiş ham fotoğraf + nokta konumları (program figüre kaplar) */
-  const views = {}, KEYS = ['nose', 'earR', 'earL', 'shR', 'shL', 'elR', 'elL', 'wrR', 'wrL', 'hipR', 'hipL', 'knR', 'knL', 'anR', 'anL', 'heelR', 'heelL', 'toeR', 'toeL'];
+  const views = {}, KEYS = ['nose', 'eyeR', 'eyeL', 'earR', 'earL', 'shR', 'shL', 'elR', 'elL', 'wrR', 'wrL', 'hipR', 'hipL', 'knR', 'knL', 'anR', 'anL', 'heelR', 'heelL', 'toeR', 'toeL'];
   for (const role of order) for (const k of Object.keys(SS.media)) { const m = SS.media[k]; if (!STEPS[k] || STEPS[k].role !== role || !m || !m.res || !m.res.a || views[role]) continue;
     try { const c = await postStill(m), sc = Math.min(1, 900 / c.height), o2 = document.createElement('canvas'); o2.width = Math.round(c.width * sc); o2.height = Math.round(c.height * sc); o2.getContext('2d').drawImage(c, 0, 0, o2.width, o2.height);
       const pts = {}; for (const q of KEYS) { const ov = m.ovrA && m.ovrA[q]; const v = ov || lmGet(m.res.a.Ls, q); pts[q] = [Math.round(v[0] * 1e4) / 1e4, Math.round(v[1] * 1e4) / 1e4]; }
@@ -14866,6 +14873,145 @@ async function twinSample() {
   return o;
 }
 if (typeof mediaForCode === 'function') { const _mfcT = mediaForCode; mediaForCode = async function (m) { const x = await _mfcT(m); try { const t = await twinSample(); if (t && x) x.twin = t; } catch (e) { console.warn(e); } return x; }; }
+
+/* ===== 360° ikiz çekimi (isteğe bağlı): vücut 12 açı, baş 8 açı =====
+   Hedef açı bizim 3B modelle yarı saydam gösterilir (sporcunun boyuna oturtulur); omuz/kalça/ayak (baş modunda göz/kulak/omuz)
+   noktaları eşleşip sporcu durunca bip ile fotoğraf çekilir. Açı sırası serbest: hangi boş dilime denk gelirse o alınır. */
+const R3 = { on: false, mode: 'body', shots: { body: [], head: [] }, auto: true, voice: true };
+const R3_N = { body: 12, head: 8 };
+function r3Ang(dx, dz) { return ((Math.atan2(dz, dx) * 180 / Math.PI) + 360) % 360; }
+function r3Diff(a, b) { return ((a - b + 540) % 360) - 180; }
+/* modelin hedef açılardaki hayalet görüntüleri (bir kez) */
+function r3Ghosts(mode) {
+  const n = R3_N[mode], out = []; let ev, H;
+  try { ev = psEvalPair().evA; H = getCtx().dims.H; } catch (e) { return out; }
+  const J = ev.sk.J, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  for (let i = 0; i < n; i++) {
+    const yaw = i * 360 / n, W = mode === 'head' ? 360 : 300, Hh = mode === 'head' ? 440 : 640, cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
+    const tgt = mode === 'head' ? [J.head[0], J.head[1] - H * 0.04, J.head[2]] : [J.pelvis[0], H * 0.5, J.pelvis[2]];
+    const cam = new Camera({ yaw, pitch: 2, dist: mode === 'head' ? H * 0.75 : H * 2.4, target: tgt, fov: mode === 'head' ? 30 : 30 });
+    try { renderScene(cv, cam, { figures: [{ ev, style: 'solid' }], transparent: true, court: false, shadow: false, modMus: new Set(), detail: 1, noOutline: true }); } catch (e) { console.warn(e); continue; }
+    cam.setup(W, Hh); const pr = p => { const q = cam.proj(p); return q ? [q[0], q[1]] : [0, 0]; };
+    const hv = [J.shL[0] - J.shR[0], J.shL[1] - J.shR[1], J.shL[2] - J.shR[2]], toCam = [-cam.f[0], -cam.f[1], -cam.f[2]], dz = hv[0] * toCam[0] + hv[2] * toCam[2];
+    const sx = Math.sign(pr(J.shL)[0] - pr(J.shR)[0]) || 1, dx = Math.sqrt(Math.max(0, hv[0] * hv[0] + hv[2] * hv[2] - dz * dz)) * sx;
+    const A = mode === 'head' ? pr(mid(J.eyeL, J.eyeR)) : pr(J.head), B = mode === 'head' ? pr(mid(J.shL, J.shR)) : pr(mid(J.anL, J.anR));
+    /* hayalet: yeşil dış hat + yarı saydam beden */
+    const s = document.createElement('canvas'); s.width = W; s.height = Hh; const sg = s.getContext('2d'); sg.drawImage(cv, 0, 0); sg.globalCompositeOperation = 'source-in'; sg.fillStyle = '#2fc86e'; sg.fillRect(0, 0, W, Hh);
+    const g = document.createElement('canvas'); g.width = W; g.height = Hh; const gg = g.getContext('2d');
+    for (const [ox, oy] of [[-3, 0], [3, 0], [0, -3], [0, 3], [-2, -2], [2, 2], [-2, 2], [2, -2]]) gg.drawImage(s, ox, oy);
+    gg.globalCompositeOperation = 'destination-out'; gg.drawImage(s, 0, 0); gg.globalCompositeOperation = 'source-over'; gg.globalAlpha = 0.38; gg.drawImage(cv, 0, 0); gg.globalAlpha = 1;
+    out.push({ i, ang: r3Ang(dx, dz), img: g, A, B });
+  }
+  return out;
+}
+function r3Beep() { try { const a = R3.ac || (R3.ac = new (window.AudioContext || window.webkitAudioContext)()); const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 1046; g.gain.value = 0.15; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.09); } catch (e) { } }
+function r3Say(t) { if (!R3.voice || !window.speechSynthesis) return; const now = Date.now(); if (t === R3.lastSay && now - R3.lastSayT < 3500) return; if (now - R3.lastSayT < 1400) return; R3.lastSay = t; R3.lastSayT = now; try { const u = new SpeechSynthesisUtterance(t); u.lang = SS.lang === 'en' ? 'en-US' : 'tr-TR'; u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { } }
+function r3Open(mode) {
+  if (LIVE.on) return; R3.mode = mode || 'body'; R3.ghosts = r3Ghosts(R3.mode); R3.ref = null; R3.still = 0; R3.lastSayT = 0;
+  Object.assign(LIVE, { on: true, k: 'r360', role: 'front', mode: 'photo', facing: LIVE.facing || 'environment', hist: [], ready0: 0, rec: null, raf: 0, lastT: -1, lum: 255, fc: 0, cd: 0 }); R3.on = true;
+  const o = document.createElement('div'); o.id = 'liveOv'; o.innerHTML = `
+  <div class="lvTop"><b>360 · ${R3.mode === 'head' ? L('Baş', 'Head') : L('Vücut', 'Body')}</b><span id="lvInfo">${L('Kamera açılıyor…', 'Opening camera…')}</span><span style="flex:1"></span>
+   <span id="r3Cnt" class="r3Cnt"></span><button id="lvFlip">🔄</button><button id="lvX">✕</button></div>
+  <div class="lvStage"><video id="lvV" playsinline muted autoplay></video><canvas id="lvC"></canvas><div id="lvMsg"></div><canvas id="r3Ring" width="220" height="220"></canvas><div id="r3Chk"></div></div>
+  <div class="lvBot"><label class="lvAuto"><input type="checkbox" id="r3Auto" ${R3.auto ? 'checked' : ''}> ${L('Otomatik çek', 'Auto capture')}</label><label class="lvAuto"><input type="checkbox" id="r3Voice" ${R3.voice ? 'checked' : ''}> ${L('Sesli yönlendirme', 'Voice guide')}</label>
+   <button id="r3Shot" class="lvBig">📷</button><button id="r3Mode">${R3.mode === 'head' ? L('Vücuda geç', 'Body mode') : L('Başa geç', 'Head mode')}</button><button id="r3Done" class="r3Pri">${L('Bitir', 'Finish')}</button></div>`;
+  document.body.appendChild(o);
+  if (!document.getElementById('r3Css')) { const s = document.createElement('style'); s.id = 'r3Css'; s.textContent = `#liveOv{position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;color:#fff;font-family:Barlow,Arial,sans-serif}
+#liveOv .lvTop{display:flex;gap:10px;align-items:center;padding:8px 12px;background:#0b0f14}#liveOv .lvTop span{color:#9aa6b5;font-size:13px}
+#liveOv button{background:#1b222c;color:#fff;border:1px solid #2c3440;border-radius:10px;padding:8px 12px;font-size:16px;min-width:44px;min-height:44px}
+#liveOv .lvStage{position:relative;flex:1;overflow:hidden}#lvV,#lvC{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#lvMsg{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(0,0,0,.72);padding:12px 18px;border-radius:12px;font-size:24px;font-weight:700;white-space:nowrap;border:2px solid transparent}
+#liveOv .lvBot{display:flex;gap:16px;align-items:center;justify-content:center;padding:12px;background:#0b0f14;flex-wrap:wrap}
+#liveOv .lvBig{width:76px;height:76px;border-radius:50%;font-size:30px;background:#f4f6f8;color:#000}#liveOv .lvAuto{font-size:15px;display:flex;gap:6px;align-items:center}
+#r3Ring{position:absolute;top:12px;right:12px;width:180px;height:180px;background:rgba(10,12,15,.8);border-radius:18px}
+#r3Chk{position:absolute;top:12px;left:12px;display:flex;flex-direction:column;gap:6px}#r3Chk span{background:rgba(10,12,15,.8);border-radius:8px;padding:5px 10px;font-size:15px;border-left:4px solid #555}
+#r3Chk span.ok{border-left-color:#2fc86e}#liveOv .r3Pri{background:#f5a623;color:#15171b;font-weight:700;border:0}#liveOv .r3Cnt{color:#f5a623!important;font-size:22px!important;font-weight:700}
+#r3Rev{position:absolute;inset:0;background:#15171b;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:14px}#r3Rev .r3Grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+#r3Rev .r3T{position:relative;border-radius:10px;overflow:hidden;border:3px solid #2fc86e;background:#22252b;aspect-ratio:3/4;padding:0}#r3Rev .r3T img{width:100%;height:100%;object-fit:cover}#r3Rev .r3T b{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);font-size:13px;padding:3px}
+#r3Rev .r3T.bad{border-color:#e5484d}#r3Rev .r3T.man{border-color:#f5a623}#r3Rev .r3T.miss{border-style:dashed;border-color:#555}`; document.head.appendChild(s); }
+  o.querySelector('#lvX').onclick = () => r3Close();
+  o.querySelector('#lvFlip').onclick = () => { LIVE.facing = LIVE.facing === 'environment' ? 'user' : 'environment'; liveCam(); };
+  o.querySelector('#r3Auto').onchange = e => { R3.auto = e.target.checked; };
+  o.querySelector('#r3Voice').onchange = e => { R3.voice = e.target.checked; };
+  o.querySelector('#r3Shot').onclick = () => r3Shoot(true);
+  o.querySelector('#r3Mode').onclick = () => { const m = R3.mode === 'head' ? 'body' : 'head'; r3Close(true); r3Open(m); };
+  o.querySelector('#r3Done').onclick = () => r3Review();
+  r3Say(R3.mode === 'head' ? L('Kamerayı baş hizasına, bir metreye koy. Yüzün kameraya baksın.', 'Camera at head height, one metre away.') : L('Kollar gövdeden biraz açık. Yavaşça olduğun yerde dön.', 'Arms slightly away from the body. Turn slowly on the spot.'));
+  liveCam();
+}
+function r3Close(keep) { R3.on = false; try { speechSynthesis.cancel(); } catch (e) { } liveClose(); if (!keep) render(); }
+if (typeof liveTick === 'function') { const _lt = liveTick; liveTick = function () { return R3.on ? r3Tick() : _lt(); }; }
+function r3Tick() {
+  const v = document.getElementById('lvV'), c = document.getElementById('lvC'); if (!v || !c || !LIVE.lm || v.readyState < 2 || document.getElementById('r3Rev')) return;
+  const dpr = Math.min(2, devicePixelRatio || 1); if (c.width !== Math.round(c.clientWidth * dpr)) { c.width = Math.round(c.clientWidth * dpr); c.height = Math.round(c.clientHeight * dpr); }
+  if (v.currentTime === LIVE.lastT) return; LIVE.lastT = v.currentTime;
+  let r = null; try { r = LIVE.lm.detectForVideo(v, performance.now()); } catch (e) { return; }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); const R = lvRect(v, c); g.clearRect(0, 0, R.W, R.H); if ((LIVE.fc++ % 20) === 0) LIVE.lum = lvLum(v);
+  const lm = r && r.landmarks && r.landmarks[0], wl = r && r.worldLandmarks && r.worldLandmarks[0], msg = document.getElementById('lvMsg'), mode = R3.mode, list = R3.shots[mode];
+  r3Ring(null); document.getElementById('r3Cnt').textContent = `${list.length} / ${R3_N[mode]}`;
+  if (!lm || !wl) { R3.still = 0; lvSay(msg, LIVE.lum < 55 ? L('Işık az', 'Too dark') : L('Kadrajda kimse yok', 'Nobody in frame'), '#ff6b61'); return; }
+  const P = i => [R.x + lm[i].x * R.w, R.y + lm[i].y * R.h], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const ang = r3Ang(wl[11].x - wl[12].x, -(wl[11].z - wl[12].z));
+  /* hedef: henüz alınmamış en yakın açı */
+  let best = null; for (const gh of R3.ghosts) { if (list.some(s => s.i === gh.i)) continue; const d = Math.abs(r3Diff(ang, gh.ang)); if (!best || d < best.d) best = { gh, d }; }
+  r3Ring(ang, best && best.gh);
+  if (!best) { lvSay(msg, L('Tüm açılar alındı · Bitir', 'All angles done · Finish'), '#2fc86e'); return; }
+  /* hayalet: sporcunun boyuna oturt */
+  const gh = best.gh, A = mode === 'head' ? mid(P(2), P(5)) : mid(P(7), P(8)), B = mode === 'head' ? mid(P(11), P(12)) : mid(P(27), P(28));
+  const gl = Math.hypot(gh.B[0] - gh.A[0], gh.B[1] - gh.A[1]) || 1, al = Math.hypot(B[0] - A[0], B[1] - A[1]), k = al / gl;
+  if (k > 0.05 && k < 20) { g.save(); g.translate(A[0] - gh.A[0] * k, A[1] - gh.A[1] * k); g.scale(k, k); g.drawImage(gh.img, 0, 0); g.restore(); }
+  /* iskelet */
+  g.strokeStyle = 'rgba(79,195,247,.9)'; g.lineWidth = 3; for (const [a, b] of LV_BONES) { const p = P(a), q = P(b); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); }
+  /* şartlar */
+  const key = mode === 'head' ? [0, 2, 5, 7, 8, 11, 12] : [0, 11, 12, 23, 24, 27, 28];
+  const inF = key.every(i => lm[i].x > 0.02 && lm[i].x < 0.98 && lm[i].y > 0.01 && lm[i].y < 0.99), angOK = best.d <= (mode === 'head' ? 9 : 10);
+  const now = key.map(i => [lm[i].x, lm[i].y]), prev = R3.prevPts; let mv = 1; if (prev) { mv = 0; for (let i = 0; i < now.length; i++) mv = Math.max(mv, Math.hypot(now[i][0] - prev[i][0], now[i][1] - prev[i][1])); } R3.prevPts = now;
+  const arm = mode === 'head' ? 0 : (Math.abs(Math.atan2(lm[15].x - lm[11].x, lm[15].y - lm[11].y)) + Math.abs(Math.atan2(lm[16].x - lm[12].x, lm[16].y - lm[12].y))) * 90 / Math.PI;
+  const armOK = mode === 'head' || R3.ref == null || Math.abs(arm - R3.ref) < 12, light = LIVE.lum >= 55;
+  R3.still = mv < 0.006 ? R3.still + 1 : 0; const still = R3.still >= Math.round((LIVE.fps || 30) * 0.4);
+  document.getElementById('r3Chk').innerHTML = [[angOK, L('Açı', 'Angle')], [still, L('Sabit', 'Still')], [armOK, L('Kollar aynı açıda', 'Arms steady')], [inF, L('Tam kadraj', 'In frame')], [light, L('Işık', 'Light')]].filter(x => mode === 'body' || x[1] !== L('Kollar aynı açıda', 'Arms steady')).map(([ok, t]) => `<span class="${ok ? 'ok' : ''}">${ok ? '✓' : '·'} ${t}</span>`).join('');
+  const ready = angOK && still && armOK && inF && light; R3.ready = ready; R3.cur = { ang, gh, lm, arm };
+  if (!inF) { lvSay(msg, mode === 'head' ? L('Baş ve omuzlar kadraja girsin', 'Head and shoulders in frame') : L('Baştan ayağa kadraja gir', 'Head to toe in frame'), '#ffb020'); r3Say(L('Kadraja gir', 'Step into frame')); return; }
+  if (!armOK) { lvSay(msg, L('Kolları ilk açıda tut', 'Keep the arms as in the first photo'), '#ffb020'); r3Say(L('Kolları ilk açıda tut', 'Keep your arms as before')); return; }
+  if (!angOK) { lvSay(msg, L('Yavaşça dön', 'Turn slowly') + ` · ${L('boş', 'empty')} ${R3_N[mode] - list.length}`, '#ffb020'); if (best.d < 25) r3Say(L('Biraz daha', 'A little more')); else r3Say(L('Yavaşça dön', 'Turn slowly')); return; }
+  if (!still) { lvSay(msg, L('DUR', 'STOP'), '#2fc86e'); r3Say(L('Dur', 'Stop')); return; }
+  lvSay(msg, L('Hazır', 'Ready') + (R3.auto ? ' · ' + L('çekiliyor', 'capturing') : ''), '#2fc86e'); msg.style.borderColor = '#2fc86e';
+  if (R3.auto && !R3.busy) r3Shoot(false);
+}
+function r3Ring(ang, tgt) {
+  const c = document.getElementById('r3Ring'); if (!c) return; const g = c.getContext('2d'), n = R3_N[R3.mode], list = R3.shots[R3.mode]; if (ang == null && R3._ringT && Date.now() - R3._ringT < 100) return; R3._ringT = Date.now();
+  g.clearRect(0, 0, 220, 220); for (const gh of R3.ghosts) { const a0 = (gh.ang - 180 / n + 2 - 90) * Math.PI / 180, a1 = (gh.ang + 180 / n - 2 - 90) * Math.PI / 180;
+    g.beginPath(); g.arc(110, 110, 100, a0, a1); g.arc(110, 110, 70, a1, a0, true); g.closePath(); g.fillStyle = list.some(s => s.i === gh.i) ? '#2f9e62' : tgt && tgt.i === gh.i ? '#f5a623' : '#3a3e46'; g.fill(); }
+  if (ang != null) { const a = (ang - 90) * Math.PI / 180; g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.moveTo(110, 110); g.lineTo(110 + 64 * Math.cos(a), 110 + 64 * Math.sin(a)); g.stroke(); }
+  g.fillStyle = '#e9e6df'; g.font = '600 16px Barlow,Arial'; g.textAlign = 'center'; g.fillText(ang != null ? Math.round(ang) + '°' : '', 110, 116);
+}
+async function r3Shoot(manual) {
+  const v = document.getElementById('lvV'), cur = R3.cur; if (!v || !v.videoWidth || R3.busy) return; if (!cur || !cur.gh) { if (manual) lvSay(document.getElementById('lvMsg'), L('Sporcu görünmüyor', 'No athlete visible'), '#ff6b61'); return; }
+  R3.busy = true; const sc = Math.min(1, 900 / v.videoHeight), c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  r3Beep(); const fl = document.createElement('div'); fl.style.cssText = 'position:absolute;inset:0;background:#fff;opacity:.6;transition:opacity .35s;pointer-events:none'; document.querySelector('#liveOv .lvStage').appendChild(fl); setTimeout(() => { fl.style.opacity = 0; setTimeout(() => fl.remove(), 400); }, 30);
+  const lm = cur.lm, pts = {}; for (const [k, i] of Object.entries({ nose: 0, eyeL: 2, eyeR: 5, earL: 7, earR: 8, shL: 11, shR: 12, elL: 13, elR: 14, wrL: 15, wrR: 16, hipL: 23, hipR: 24, knL: 25, knR: 26, anL: 27, anR: 28, heelL: 29, heelR: 30, toeL: 31, toeR: 32 })) pts[k] = [Math.round(lm[i].x * 1e4) / 1e4, Math.round(lm[i].y * 1e4) / 1e4];
+  const list = R3.shots[R3.mode]; if (R3.ref == null && R3.mode === 'body') R3.ref = cur.arm;
+  const sharp = r3Sharp(c), shot = { i: cur.gh.i, ang: Math.round(cur.ang), tgt: Math.round(cur.gh.ang), src: c.toDataURL('image/jpeg', 0.84), w: c.width, h: c.height, pts, manual: !!manual && !R3.ready, sharp };
+  const j = list.findIndex(s => s.i === shot.i); if (j >= 0) list[j] = shot; else list.push(shot);
+  r3Say(list.length >= R3_N[R3.mode] ? L('Tamam, bütün açılar alındı', 'Done, all angles captured') : L('Tamam, dönmeye devam', 'Good, keep turning'));
+  setTimeout(() => { R3.busy = false; R3.still = 0; }, 700);
+}
+function r3Sharp(c) { try { const w = 160, h = Math.round(160 * c.height / c.width), t = document.createElement('canvas'); t.width = w; t.height = h; const g = t.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data; let s = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = (y * w + x) * 4, l = d[i] + d[i + 1] + d[i + 2], lap = 4 * l - (d[i - 4] + d[i - 3] + d[i - 2]) - (d[i + 4] + d[i + 5] + d[i + 6]) - (d[i - w * 4] + d[i - w * 4 + 1] + d[i - w * 4 + 2]) - (d[i + w * 4] + d[i + w * 4 + 1] + d[i + w * 4 + 2]); s += lap * lap; n++; } return Math.round(s / n); } catch (e) { return 0; } }
+function r3Review() {
+  const st = document.querySelector('#liveOv .lvStage'); if (!st) return; const mode = R3.mode, list = R3.shots[mode]; const med = list.map(s => s.sharp).sort((a, b) => a - b)[list.length >> 1] || 0;
+  const cells = R3.ghosts.slice().sort((a, b) => a.ang - b.ang).map(gh => { const s = list.find(x => x.i === gh.i); if (!s) return `<button class="r3T miss" data-r3re="${gh.i}"><b>${Math.round(gh.ang)}° · ${L('eksik', 'missing')}</b></button>`;
+    const bad = med && s.sharp < med * 0.45; return `<button class="r3T ${bad ? 'bad' : s.manual ? 'man' : ''}" data-r3re="${gh.i}"><img src="${s.src}" alt=""><b>${Math.round(gh.ang)}° ${bad ? '· ' + L('bulanık', 'blurry') : s.manual ? '· ' + L('elle', 'manual') : ''}</b></button>`; }).join('');
+  const rv = document.createElement('div'); rv.id = 'r3Rev'; rv.innerHTML = `<h2 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-size:32px">${L('Gözden geçirme', 'Review')} · 360 ${mode === 'head' ? L('Baş', 'Head') : L('Vücut', 'Body')}</h2>
+   <p style="margin:0;color:#c9c5bc">${list.length} / ${R3_N[mode]} ${L('açı alındı. Bir kareye dokunursan silinir ve o açı yeniden çekilir.', 'angles captured. Tap a photo to delete and retake it.')}</p><div class="r3Grid">${cells}</div>
+   <div style="display:flex;gap:10px;flex-wrap:wrap"><button id="r3Back">${L('Çekime dön', 'Back to capture')}</button><button id="r3Other">${mode === 'head' ? L('Vücut çekimine geç', 'Go to body') : L('Baş çekimine geç', 'Go to head')}</button><button id="r3Save" class="r3Pri">${L('Kaydet · ikize gönder', 'Save · send to twin')}</button></div>`;
+  st.appendChild(rv);
+  rv.onclick = e => { const t = e.target.closest('[data-r3re]'); if (t) { const i = +t.dataset.r3re, j = list.findIndex(s => s.i === i); if (j >= 0) list.splice(j, 1); rv.remove(); return; }
+    if (e.target.closest('#r3Back')) rv.remove(); else if (e.target.closest('#r3Other')) { const m = mode === 'head' ? 'body' : 'head'; r3Close(true); r3Open(m); } else if (e.target.closest('#r3Save')) { r3Close(); toast(L(`360 çekim kaydedildi: vücut ${R3.shots.body.length}, baş ${R3.shots.head.length} açı. Kod aktarılınca ikiz bunlarla kurulur.`, `360 capture saved.`), 4200); } };
+}
+/* ikize giden veri: her açı kendi yönüyle */
+function r3Views() { const out = []; for (const m of ['body', 'head']) for (const s of R3.shots[m]) out.push({ kind: m, ang: s.ang, src: s.src, w: s.w, h: s.h, pts: s.pts }); return out; }
+if (typeof twinSample === 'function') { const _tsR3 = twinSample; twinSample = async function () { let o = await _tsR3(); const v = r3Views(); if (v.length) { if (!o) { const b = v.find(x => x.kind === 'body') || v[0]; o = { v: 1, from: '360' }; try { const im = await new Promise((res, rej) => { const q = new Image(); q.onload = () => res(q); q.onerror = rej; q.src = b.src; }); const c = document.createElement('canvas'); c.width = b.w; c.height = b.h; c.getContext('2d').drawImage(im, 0, 0); const t = twinFromImage(c, null, b.w, b.h, b.pts); if (t) Object.assign(o, t); } catch (e) { } } o.views360 = v; } return o; }; }
 
   ['click', 'input', 'change', 'keydown', 'keyup', 'pointerdown'].forEach(t => ROOT.addEventListener(t, e => e.stopPropagation()));
   const api = { SS, started: false, start() { ssLoad(); render(); api.started = true; }, render() { render(); }, usePlayer(pid) { if (typeof SS_API !== 'undefined') SS_API.usePlayer(pid); }, loadMedia: (k, f) => loadMedia(k, f), twinSample: () => twinSample() };
