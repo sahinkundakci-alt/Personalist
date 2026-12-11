@@ -3924,6 +3924,13 @@ function postureCardHTML(p) {
 function openModal(title, body, foot = '') { $('#mTitle').textContent = title; $('#mBody').innerHTML = body; $('#mFoot').innerHTML = foot; $('#modal').classList.add('show'); try { drumifyRanges($('#mBody')); } catch (e) { } updateSliderFill($('#mBody')); }
 function closeModal() { $('#modal').classList.remove('show'); APP._modal = null; $('#mBody').innerHTML = ''; }
 async function download(filename, data) {
+  /* Android uygulaması (APK): dosya önce uygulamaya yazılır, sonra paylaşım menüsü açılır (Dosyalarım, Drive, WhatsApp…) */
+  try { const C = window.Capacitor; if (C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.Filesystem) {
+    const blob = data instanceof Blob ? data : new Blob([data]); const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
+    const FS = C.Plugins.Filesystem; let uri = null; try { await FS.writeFile({ path: 'Personalist/' + filename, data: b64, directory: 'DOCUMENTS', recursive: true }); } catch (e) { }
+    const w = await FS.writeFile({ path: filename, data: b64, directory: 'CACHE' }); uri = w && w.uri;
+    if (C.Plugins.Share && uri) { try { await C.Plugins.Share.share({ title: filename, files: [uri], dialogTitle: 'Kaydet ya da gönder' }); } catch (e) { } }
+    toast('Dosya hazır: ' + filename); return true; } } catch (e) { console.warn('apk indirme', e); }
   try {
     const dl = window.claude && claude.use ? await withTimeout(claude.use('downloads'), 4000) : null;
     if (dl) { await dl.save({ filename, data }); toast('Dosya hazır: ' + filename); return true; }

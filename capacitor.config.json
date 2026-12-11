@@ -1,0 +1,7 @@
+{
+  "appId": "com.personalist34.pro",
+  "appName": "Personalist PRO",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "backgroundColor": "#15171b" }
+}
