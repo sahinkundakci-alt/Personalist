@@ -12723,6 +12723,7 @@ async function loadMedia(stepK, file) {
       const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = m.url; v.setAttribute('playsinline', '');
       await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('video')); setTimeout(() => rej(new Error('timeout')), 15000); });
       if (!v.videoWidth) throw new Error('codec');
+      if (!isFinite(v.duration)) { await new Promise(res => { const f = () => { if (isFinite(v.duration)) { v.removeEventListener('durationchange', f); res(); } }; v.addEventListener('durationchange', f); v.currentTime = 1e7; setTimeout(res, 4000); }); v.currentTime = 0; }   // tarayıcı kaydı (webm): süre sonsuz gelir
       m.el = v; m.w = v.videoWidth; m.h = v.videoHeight; m.dur = v.duration;
       m.status = 'probe'; render(); m.cfps = await probeFps(v);
     }
@@ -13410,6 +13411,7 @@ function stepCtl(k) {
   const b = [];
   if (s.media !== 'image') b.push(`<button class="btn sm pri" data-pick="${k}" data-kind="video">🎥 ${L('Video seç', 'Pick video')}</button>`);
   if (s.media === 'both') b.push(`<button class="btn sm" data-pick="${k}" data-kind="image">📷 ${L('Foto seç', 'Pick photo')}</button>`);
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) b.push(`<button class="btn sm" data-live="${k}">🔴 ${L('Canlı çekim', 'Live capture')}</button>`);
   let st = '';
   if (m) {
     if (m.status === 'err') st = `<p class="note bad">${esc(m.errMsg || '')}</p>`;
@@ -13499,6 +13501,7 @@ document.addEventListener('click', async e => {
   else if (d.side) { SS.ath.side = d.side; ssSave(); reanalyze(); render(); }
   else if (d.skill) { SS.skill = d.skill; ssSave(); reanalyze(); render(); }
   else if (d.model) { SS.model = d.model; ssSave(); render(); }
+  else if (d.live) liveOpen(d.live);
   else if (d.pick) pickFile(d.pick, d.kind);
   else if (d.edit) openEdit(d.edit, d.mode);
   else if (d.fps) { const [k, mode] = d.fps.split(':'); const m = SS.media[k]; if (m) { if (m.fpsMode !== mode) { m.fpsMode = mode; if (m.status === 'done' && m.kind === 'video') { try { await processMedia(k); } catch (er) { m.status = 'err'; m.errMsg = er.message; render(); } } else render(); } } else { SS.media[k] = null; SS._fps = SS._fps || {}; SS._fps[k] = mode; render(); } }
@@ -14522,6 +14525,138 @@ if (typeof kkPaint === 'function') { const _kp = kkPaint; kkPaint = async functi
   if (!ob.govde.headStill && T.jerk) ob.govde.headStill = { v: 'oynuyor', src: 'video', fr: 'Bırakış' }; }; }
 if (typeof extraPhotos === 'function') { const _ep = extraPhotos; extraPhotos = async function () { const out = await _ep(); try { const K = doneMedia('skill'); if (K && K.res && K.kind !== 'image') { const T = K.res.headT || headTrack(K); K.res.headT = T;
   for (const key of ['dip', 'set', 'rel']) { const i = evI(K.res, key); if (i < 0) continue; const c = await headPhoto(K, i, T); if (c) out.push({ name: L('Yandan · bakış · ', 'Side · gaze · ') + evName(SKILLS[SS.skill].ev, key), src: c.toDataURL('image/jpeg', 0.84), w: c.width, h: c.height, vt: r3(K.frames[i].tv), kind: 'head' }); } } } catch (e) { console.warn('bakış foto', e); } return out; }; }
+
+/* ===== Canlı çekim: kamera + canlı iskelet · postür fotoğrafı (yardım çizgileri, otomatik çekim) · şut videosu (kayıt sırasında iskelet) =====
+   Çekilen fotoğraf/video, dosya seçilmiş gibi aynı adıma verilir (loadMedia): ölçüm, evre ve rapor akışı değişmez. */
+const LIVE = { on: false };
+const LV_BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32], [7, 8]];
+async function liveLM() {
+  if (LIVE.lm) return LIVE.lm;
+  const prev = SS.model; try { SS.model = 'lite'; await mpGet('IMAGE'); } finally { SS.model = prev; }   // kütüphane + hafif model yüklenir
+  let last; for (const delegate of ['GPU', 'CPU']) {
+    try { LIVE.lm = await MP.lib.PoseLandmarker.createFromOptions(MP.fs, { baseOptions: { modelAssetBuffer: MP.model.lite, delegate }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 }); return LIVE.lm; } catch (e) { last = e; }
+  }
+  throw last;
+}
+function liveOpen(k) {
+  if (LIVE.on) return; const st = STEPS[k], role = st.role, posture = ['front', 'side', 'back'].includes(role);
+  const mode = posture && st.media !== 'video' ? 'photo' : 'video';
+  Object.assign(LIVE, { on: true, k, role, mode, facing: LIVE.facing || 'environment', auto: LIVE.auto ?? true, hist: [], ready0: 0, rec: null, raf: 0, lastT: -1, lum: 255, fc: 0, cd: 0 });
+  const o = document.createElement('div'); o.id = 'liveOv'; o.innerHTML = `
+  <div class="lvTop"><b>${esc(L(st.t[0], st.t[1]))}</b><span id="lvInfo">${L('Kamera açılıyor…', 'Opening camera…')}</span><span style="flex:1"></span>
+   <button id="lvFlip" title="${L('Kamerayı çevir', 'Flip camera')}">🔄</button><button id="lvX">✕</button></div>
+  <div class="lvStage"><video id="lvV" playsinline muted autoplay></video><canvas id="lvC"></canvas><div id="lvMsg"></div><div id="lvCd"></div></div>
+  <div class="lvBot">${mode === 'photo'
+    ? `<label class="lvAuto"><input type="checkbox" id="lvAuto" ${LIVE.auto ? 'checked' : ''}> ${L('Hazır olunca otomatik çek', 'Auto capture when ready')}</label><button id="lvShot" class="lvBig">📷</button><span class="lvHint">${L('Kulak–omuz–kalça–ayak bileği çizgisi ve omuz/kalça yatayı canlı gösterilir.', 'Ear–shoulder–hip–ankle line and shoulder/hip levels are shown live.')}</span>`
+    : `<span id="lvTime" class="lvHint">00.0 sn</span><button id="lvRec" class="lvBig lvRecB">●</button><span class="lvHint">${L('Baştan ayağa kadrajda kal; önce 2 sn dur, sonra şut. Bitince ■.', 'Stay head-to-toe in frame; stand 2 s, then shoot. Press ■ to finish.')}</span>`}</div>`;
+  document.body.appendChild(o);
+  if (!document.getElementById('lvCss')) { const s = document.createElement('style'); s.id = 'lvCss'; s.textContent = `#liveOv{position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;color:#fff;font-family:Barlow,Arial,sans-serif}
+#liveOv .lvTop{display:flex;gap:10px;align-items:center;padding:8px 12px;background:#0b0f14}#liveOv .lvTop span{color:#9aa6b5;font-size:13px}
+#liveOv button{background:#1b222c;color:#fff;border:1px solid #2c3440;border-radius:10px;padding:8px 12px;font-size:16px;min-width:44px;min-height:44px}
+#liveOv .lvStage{position:relative;flex:1;overflow:hidden}#lvV,#lvC{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#lvMsg{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(0,0,0,.65);padding:8px 14px;border-radius:10px;font-size:18px;font-weight:600;white-space:nowrap}
+#lvCd{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:120px;font-weight:700;color:#3ccf7a;text-shadow:0 4px 20px #000}
+#liveOv .lvBot{display:flex;gap:16px;align-items:center;justify-content:center;padding:12px;background:#0b0f14;flex-wrap:wrap}
+#liveOv .lvBig{width:76px;height:76px;border-radius:50%;font-size:30px;background:#f4f6f8;color:#000}#liveOv .lvRecB{color:#ff3b30;font-size:40px}#liveOv .lvRecB.on{background:#ff3b30;color:#fff}
+#liveOv .lvHint{color:#9aa6b5;font-size:13px;max-width:280px}#liveOv .lvAuto{font-size:14px;display:flex;gap:6px;align-items:center}`; document.head.appendChild(s); }
+  o.querySelector('#lvX').onclick = () => liveClose();
+  o.querySelector('#lvFlip').onclick = () => { if (LIVE.rec) return; LIVE.facing = LIVE.facing === 'environment' ? 'user' : 'environment'; liveCam(); };
+  if (mode === 'photo') { o.querySelector('#lvAuto').onchange = e => { LIVE.auto = e.target.checked; }; o.querySelector('#lvShot').onclick = () => liveShoot(); }
+  else o.querySelector('#lvRec').onclick = () => LIVE.rec ? liveStop() : liveRec();
+  liveCam();
+}
+async function liveCam() {
+  const info = document.getElementById('lvInfo'); if (LIVE.stream) LIVE.stream.getTracks().forEach(t => t.stop());
+  try {
+    LIVE.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: LIVE.facing, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: LIVE.mode === 'video' ? 60 : 30 } } });
+  } catch (e) {
+    info.textContent = ''; document.getElementById('lvMsg').innerHTML = L('Kamera açılamadı.', 'Could not open the camera.') + `<br><small style="font-weight:400">${L('İzin verilmedi ya da bu görünümde kamera kapalı. Programı sahinkundakci-alt.github.io/Personalist adresinden aç.', 'Permission denied or camera blocked here. Open the program from its own address.')}</small>`; document.getElementById('lvMsg').style.whiteSpace = 'normal'; return;
+  }
+  const v = document.getElementById('lvV'); v.srcObject = LIVE.stream; try { await v.play(); } catch (e) { }
+  const s = LIVE.stream.getVideoTracks()[0].getSettings(); LIVE.fps = s.frameRate || 30;
+  info.textContent = `${s.width || v.videoWidth}×${s.height || v.videoHeight} · ${Math.round(LIVE.fps)} fps · ${L('iskelet yükleniyor…', 'loading skeleton…')}`;
+  try { await liveLM(); } catch (e) { info.textContent = L('İskelet modeli açılamadı: ', 'Skeleton model failed: ') + e.message; return; }
+  info.textContent = `${s.width || v.videoWidth}×${s.height || v.videoHeight} · ${Math.round(LIVE.fps)} fps`;
+  cancelAnimationFrame(LIVE.raf); const loop = () => { if (!LIVE.on) return; liveTick(); LIVE.raf = requestAnimationFrame(loop); }; loop();
+}
+/* görüntünün ekranda kapladığı alan (object-fit: contain) */
+function lvRect(v, c) { const W = c.clientWidth, H = c.clientHeight, vw = v.videoWidth || 1, vh = v.videoHeight || 1, k = Math.min(W / vw, H / vh); return { x: (W - vw * k) / 2, y: (H - vh * k) / 2, w: vw * k, h: vh * k, W, H }; }
+function liveTick() {
+  const v = document.getElementById('lvV'), c = document.getElementById('lvC'); if (!v || !c || !LIVE.lm || v.readyState < 2) return;
+  const dpr = Math.min(2, devicePixelRatio || 1); if (c.width !== Math.round(c.clientWidth * dpr)) { c.width = Math.round(c.clientWidth * dpr); c.height = Math.round(c.clientHeight * dpr); }
+  if (v.currentTime === LIVE.lastT) return; LIVE.lastT = v.currentTime;
+  let r = null; try { r = LIVE.lm.detectForVideo(v, performance.now()); } catch (e) { return; }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); const R = lvRect(v, c); g.clearRect(0, 0, R.W, R.H);
+  if ((LIVE.fc++ % 20) === 0) LIVE.lum = lvLum(v);
+  const lm = r && r.landmarks && r.landmarks[0]; const msg = document.getElementById('lvMsg');
+  if (!lm) { LIVE.hist = []; LIVE.ready0 = 0; lvSay(msg, LIVE.lum < 55 ? L('Işık az', 'Too dark') : L('Kadrajda kimse yok', 'Nobody in frame'), '#ff6b61'); return; }
+  const P = i => [R.x + lm[i].x * R.w, R.y + lm[i].y * R.h], vis = i => (lm[i].visibility ?? 1) > 0.5;
+  /* iskelet */
+  g.lineCap = 'round'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.9)';
+  for (const [a, b] of LV_BONES) if (vis(a) && vis(b)) { g.beginPath(); g.moveTo(...P(a)); g.lineTo(...P(b)); g.stroke(); }
+  for (const i of [0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) if (vis(i)) { const p = P(i); g.fillStyle = '#f5a524'; g.beginPath(); g.arc(p[0], p[1], 4.5, 0, 7); g.fill(); }
+  /* kadraj kontrolü */
+  const need = [0, 11, 12, 23, 24, 27, 28], inF = need.every(i => vis(i) && lm[i].x > 0.02 && lm[i].x < 0.98 && lm[i].y > 0.01 && lm[i].y < 0.99);
+  const ys = [0, 27, 28, 29, 30, 31, 32].filter(vis).map(i => lm[i].y), span = ys.length ? Math.max(...ys) - Math.min(...ys) : 0;
+  const ft = [29, 30, 31, 32].some(i => vis(i) && lm[i].y < 0.995);
+  LIVE.hist.push([lm[11].x, lm[11].y, lm[24].x, lm[24].y, lm[27].x, lm[27].y]); if (LIVE.hist.length > 18) LIVE.hist.shift();
+  let move = 0; if (LIVE.hist.length >= 10) { const a = LIVE.hist[0], b = LIVE.hist[LIVE.hist.length - 1]; for (let i = 0; i < 6; i++) move = Math.max(move, Math.abs(a[i] - b[i])); }
+  let say = null, col = '#ff6b61';
+  if (LIVE.lum < 55) say = L('Işık az', 'Too dark');
+  else if (!inF || !ft) say = !vis(27) || !vis(28) || !ft ? L('Ayaklar kadrajda değil', 'Feet not in frame') : L('Baştan ayağa kadraja gir', 'Get fully in frame');
+  else if (span > 0.93) say = L('Biraz geri git', 'Step back a little');
+  else if (span < 0.4) say = L('Biraz yaklaş', 'Come a little closer');
+  if (LIVE.mode === 'photo') {
+    lvGuides(g, lm, P, vis, R);
+    if (!say && LIVE.hist.length >= 10 && move > 0.012) { say = L('Sabit dur', 'Hold still'); col = '#ffd60a'; }
+    if (!say) { say = L('Hazır ✓', 'Ready ✓'); col = '#3ccf7a'; if (!LIVE.ready0) LIVE.ready0 = performance.now(); } else { LIVE.ready0 = 0; if (LIVE.cd) { LIVE.cd = 0; document.getElementById('lvCd').textContent = ''; } }
+    if (LIVE.auto && LIVE.ready0 && !LIVE.cd && performance.now() - LIVE.ready0 > 1000) liveCount();
+  } else if (!say) { say = LIVE.rec ? L('Kayıt · iskelet izleniyor', 'Recording · tracking') : L('Hazır: ● ile kaydı başlat', 'Ready: press ● to record'); col = LIVE.rec ? '#ff6b61' : '#3ccf7a'; }
+  lvSay(msg, say, col);
+  if (LIVE.rec) { const t = (performance.now() - LIVE.rec.t0) / 1000; const el = document.getElementById('lvTime'); if (el) el.textContent = t.toFixed(1) + ' sn'; if (t > 20) liveStop(); }
+}
+function lvSay(el, t, col) { if (el.textContent !== t) el.textContent = t; el.style.color = col; }
+function lvLum(v) { try { const c = LIVE.lc || (LIVE.lc = document.createElement('canvas')); c.width = 32; c.height = 18; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(v, 0, 0, 32, 18); const d = g.getImageData(0, 0, 32, 18).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; return s / (d.length / 4); } catch (e) { return 255; } }
+/* postür yardım çizgileri: omuz ve kalça yatayı (eğim °), dikey hat (yandan: kulak–omuz–kalça–ayak bileği; önden/arkadan: orta hat) */
+function lvGuides(g, lm, P, vis, R) {
+  const tilt = (a, b) => { const p = P(a), q = P(b); return Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI; };
+  const lvl = (a, b, name) => { if (!vis(a) || !vis(b)) return; const p = P(a), q = P(b); let t = tilt(a, b); if (t > 90) t -= 180; if (t < -90) t += 180; const at = Math.abs(t), col = at < 2 ? '#3ccf7a' : at < 4 ? '#ffd60a' : '#ff3b30';
+    const ex = (q[0] - p[0]) * 0.25, ey = (q[1] - p[1]) * 0.25; g.strokeStyle = col; g.lineWidth = 3; g.setLineDash([10, 7]); g.beginPath(); g.moveTo(p[0] - ex, p[1] - ey); g.lineTo(q[0] + ex, q[1] + ey); g.stroke(); g.setLineDash([]);
+    g.font = '600 15px Barlow, Arial'; g.fillStyle = col; g.fillText(`${name} ${at.toFixed(1)}°`, Math.max(p[0], q[0]) + Math.abs(ex) + 8, (p[1] + q[1]) / 2 + 5); };
+  if (LIVE.role !== 'side') { lvl(11, 12, L('omuz', 'shoulders')); lvl(23, 24, L('kalça', 'hips')); }
+  const S = (lm[11].visibility ?? 0) >= (lm[12].visibility ?? 0) ? 0 : 1;   // kameraya yakın taraf
+  const ank = LIVE.role === 'side' ? [27 + S].filter(vis) : [27, 28].filter(vis); if (!ank.length) return; const ax = ank.reduce((s, i) => s + P(i)[0], 0) / ank.length;   // yandan: yakın ayak bileği (dış topuz) üstünden çekül
+  g.strokeStyle = 'rgba(60,207,122,.9)'; g.lineWidth = 2; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(ax, R.y); g.lineTo(ax, R.y + R.h); g.stroke(); g.setLineDash([]);
+  if (LIVE.role === 'side') {   // yandan: görünen taraftaki kulak, omuz, kalça, diz noktalarının dikey hattan sapması
+    const ids = [[7, 8], [11, 12], [23, 24], [25, 26]].map(p => p[S]), nm = [L('kulak', 'ear'), L('omuz', 'shoulder'), L('kalça', 'hip'), L('diz', 'knee')];
+    const boy = (SS.ath && +(SS.ath.boy || SS.ath.h || SS.ath.height)) || 175, hPx = Math.abs(P(0)[1] - P(27 + S)[1]) || 1, cmPx = boy * 0.87 / hPx;   // ölçek: burun–ayak bileği ≈ boyun %87'si (yaklaşık)
+    ids.forEach((i, j) => { if (!vis(i)) return; const p = P(i), dx = p[0] - ax; g.strokeStyle = '#f5a524'; g.lineWidth = 2; g.beginPath(); g.moveTo(ax, p[1]); g.lineTo(p[0], p[1]); g.stroke(); g.font = '600 14px Barlow, Arial'; g.fillStyle = '#ffe27a'; g.fillText(`${nm[j]} ~${Math.abs(dx * cmPx).toFixed(0)} cm ${dx * (LIVE.facingDir || 1) > 0 ? '' : ''}`, Math.max(ax, p[0]) + 6, p[1] - 6); });
+  } else {
+    const mx = (P(11)[0] + P(12)[0]) / 2, my = (P(11)[1] + P(12)[1]) / 2; g.fillStyle = '#f5a524'; g.beginPath(); g.arc(mx, my, 6, 0, 7); g.fill(); g.strokeStyle = '#f5a524'; g.lineWidth = 2; g.beginPath(); g.moveTo(ax, my); g.lineTo(mx, my); g.stroke();
+  }
+}
+function liveCount() { LIVE.cd = 3; const el = document.getElementById('lvCd'); const step = () => { if (!LIVE.on || !LIVE.cd) { el.textContent = ''; return; } if (!LIVE.ready0) { LIVE.cd = 0; el.textContent = ''; return; } el.textContent = LIVE.cd; LIVE.cd--; if (LIVE.cd < 0) { el.textContent = ''; LIVE.cd = 0; liveShoot(); return; } setTimeout(step, 800); }; step(); }
+async function liveShoot() {
+  const v = document.getElementById('lvV'); if (!v || !v.videoWidth) return; const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+  const fl = document.createElement('div'); fl.style.cssText = 'position:absolute;inset:0;background:#fff;opacity:.8;transition:opacity .4s'; document.querySelector('#liveOv .lvStage').appendChild(fl); setTimeout(() => fl.style.opacity = 0, 30);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92)); const k = LIVE.k; const f = new File([blob], `canli_${k}_${Date.now()}.jpg`, { type: 'image/jpeg' });
+  setTimeout(() => { liveClose(); loadMedia(k, f); }, 350);
+}
+function liveRec() {
+  if (!LIVE.stream || typeof MediaRecorder === 'undefined') { toast(L('Bu tarayıcı video kaydını desteklemiyor.', 'This browser cannot record video.')); return; }
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']; const mt = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const rec = new MediaRecorder(LIVE.stream, mt ? { mimeType: mt, videoBitsPerSecond: 12e6 } : { videoBitsPerSecond: 12e6 }); const parts = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
+  rec.onstop = () => { const type = (rec.mimeType || mt || 'video/webm').split(';')[0]; const blob = new Blob(parts, { type }); const k = LIVE.k; const f = new File([blob], `canli_${k}_${Date.now()}.${/mp4/.test(type) ? 'mp4' : 'webm'}`, { type });
+    SS._fps = SS._fps || {}; SS._fps[k] = 'n'; if (SS.media[k]) SS.media[k].fpsMode = 'n';   // gerçek zamanlı kayıt (yavaş çekim değil)
+    liveClose(); loadMedia(k, f); };
+  rec.start(250); LIVE.rec = { r: rec, t0: performance.now() }; const b = document.getElementById('lvRec'); b.textContent = '■'; b.classList.add('on'); document.getElementById('lvFlip').disabled = true;
+}
+function liveStop() { if (!LIVE.rec) return; const r = LIVE.rec.r; LIVE.rec = null; try { r.stop(); } catch (e) { } }
+function liveClose() {
+  if (LIVE.rec) { const r = LIVE.rec.r; LIVE.rec = null; r.onstop = null; try { r.stop(); } catch (e) { } }
+  LIVE.on = false; cancelAnimationFrame(LIVE.raf); if (LIVE.stream) LIVE.stream.getTracks().forEach(t => t.stop()); LIVE.stream = null; const o = document.getElementById('liveOv'); if (o) o.remove();
+}
 
   ['click', 'input', 'change', 'keydown', 'keyup', 'pointerdown'].forEach(t => ROOT.addEventListener(t, e => e.stopPropagation()));
   const api = { SS, started: false, start() { ssLoad(); render(); api.started = true; }, render() { render(); }, usePlayer(pid) { if (typeof SS_API !== 'undefined') SS_API.usePlayer(pid); } };
