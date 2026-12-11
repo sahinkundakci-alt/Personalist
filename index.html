@@ -4012,7 +4012,7 @@ function openSettings() {
     <div class="sl" style="margin-top:.4rem"><label>Forma rengi</label></div>${segv('uniShirt', 'uniShirt', Object.entries(MK_UNI_NAMES))}
     <div class="sl" style="margin-top:.4rem"><label>Şort rengi</label></div>${segv('uniShorts', 'uniShorts', [['ayni', 'Formayla aynı'], ...Object.entries(MK_UNI_NAMES)])}
     <div class="sl" style="margin-top:.5rem"><label>Odakta geri kalan vücut</label></div>${segv('mkFocus', 'mkFocus', [['koyu', 'Koyu (katı)'], ['cam', 'Cam (saydam)']])}
-    <div class="sl" style="margin-top:.5rem"><label>Figür görünümü (3B)</label></div>${segv('figLook', 'figLook', [['hat', 'Dış hat + iskelet'], ['dolu', 'Dolu figür']])}<div class="sl" style="margin-top:.5rem"><label>Dijital ikiz (duruş fotoğraflarından)</label></div>${segv('twin', 'twin', [['oto', 'Oto · rapor dış hat, video gerçekçi'], ['gercekci', 'Gerçekçi'], ['hat', 'Dış hat'], ['kapali', 'Kapalı']])}<p class="note">${typeof twinNote === 'function' ? twinNote() : ''}</p>
+    <div class="sl" style="margin-top:.5rem"><label>Figür görünümü (3B)</label></div>${segv('figLook', 'figLook', [['hat', 'Dış hat + iskelet'], ['dolu', 'Dolu figür']])}<div class="sl" style="margin-top:.5rem"><label>Dijital ikiz · görünüm (ikiz seçilmiş sporcularda)</label></div>${segv('twin', 'twin', [['oto', 'Oto · rapor dış hat, video gerçekçi'], ['gercekci', 'Gerçekçi'], ['hat', 'Dış hat']])}<p class="note">${typeof twinNote === 'function' ? twinNote() : ''}</p>
     <div class="sl" style="margin-top:.5rem"><label>Figür tonu</label></div>${segv('figTone', 'figTone', [['koyu', 'Tek koyu ton'], ['renkli', 'Ten ve forma']])}
     <div class="sl" style="margin-top:.5rem"><label>Belgeselde sporcu adı</label></div>${segv('docName', 'docName', [[true, 'Göster'], [false, 'Gizle']])}
     <div class="sl" style="margin-top:.5rem"><label>3B'de ideal</label></div>${segv('idealLook', 'idealLook', [['golge', 'Koyu gölge (saydam)'], ['cam', 'Cam']])}
@@ -8390,10 +8390,10 @@ function mkglInit() {
     const btag = MK.bones.map(b => { const S = /^Right/.test(b) ? 'R' : /^Left/.test(b) ? 'L' : '', c = b.replace(/^(Right|Left)/, ''); if (/^Hand/.test(c)) return 'hand' + S; const m = { Neck: 'neck', Head: 'head', HeadTop_End: 'head', Arm: 'ua', ForeArm: 'fa', UpLeg: 'th', Leg: 'sk', Foot: 'foot', ToeBase: 'toes', Toe_End: 'toes' }[c]; return m ? (m === 'neck' || m === 'head' ? m : m + S) : 'torso'; });
     for (let i = 0; i < n; i++) tagIx[i] = Math.max(0, MK_TAGS.indexOf(btag[MK.W[src[i] * 8]]));
     const cTag = new Float32Array(nc); for (let i = 0; i < nc; i++) cTag[i] = tagIx[cV[i]];
-    const VS = `attribute vec3 aPos; attribute vec3 aNrm; attribute vec2 aUV; attribute vec4 aCol; attribute float aTag; attribute vec4 aCloth; varying vec4 vCl;
+    const VS = `attribute vec3 aPos; attribute vec3 aNrm; attribute vec2 aUV; attribute vec4 aCol; attribute float aTag; attribute vec4 aCloth; varying vec4 vCl; attribute vec3 aTw; varying vec3 vTw;
 uniform vec3 uCP, uR, uU, uF; uniform float uFocal; uniform vec2 uC, uWH; uniform float uState[17]; uniform float uBall; uniform vec4 uBallC;
 varying vec3 vN; varying vec2 vUV; varying vec4 vCol; varying float vSt; varying vec3 vW; varying vec3 vO; varying float vTg; varying vec3 vS3;
-void main(){ vec3 p = aPos; vTg = uBall > 0.5 ? -1.0 : aTag; vec3 nn = aNrm; vO = aPos;
+void main(){ vec3 p = aPos; vTw = aTw; vTg = uBall > 0.5 ? -1.0 : aTag; vec3 nn = aNrm; vO = aPos;
   if (uBall > 0.5) { p = uBallC.xyz + aPos * uBallC.w; nn = aPos; }
   vec3 v = p - uCP; float x = dot(v,uR), y = dot(v,uU), z = dot(v,uF);
   float zz = max(z, 0.02);
@@ -8407,7 +8407,7 @@ precision mediump float;
 #endif
  uniform sampler2D uTex; uniform vec3 uL, uCPf, uRed, uAmb, uBallCol, uFill; uniform float uLift, uLight, uPass, uGlass, uBallf, uHasTex, uXray;
 uniform float uClothf; uniform vec3 uShirt, uShorts, uLogo; uniform float uHM, uHMcav; uniform vec3 uClay, uTights; uniform float uTwin; uniform vec3 uTwShoe, uTwHair; uniform vec3 uHeadC, uHeadU, uHeadF, uGhostCol; uniform float uHeadH, uGhost, uDepth, uGhSh; uniform mat3 uBallRot;
-varying vec3 vN; varying vec2 vUV; varying vec4 vCol; varying float vSt; varying vec3 vW; varying vec3 vO; varying vec4 vCl; varying float vTg; varying vec3 vS3;
+varying vec3 vN; varying vec2 vUV; varying vec4 vCol; varying float vSt; varying vec3 vW; varying vec3 vO; varying vec4 vCl; varying float vTg; varying vec3 vS3; varying vec3 vTw;
 void main(){
   vec3 n = normalize(vN); vec3 V = normalize(uCPf - vW); if (dot(n, V) < 0.0) n = -n;
   bool dimmed = vS3.y > 0.5;
@@ -8441,7 +8441,7 @@ void main(){
   else base = vCol.rgb;
   float hmK = floor(vCol.r * 255.0 / 60.0 + 0.5);
   if (uHM > 0.5 && uBallf < 0.5) { hmK = vCol.r * 255.0 > 150.0 ? 3.0 : vCol.r * 255.0 > 60.0 ? 2.0 : 0.0; base = hmK < 0.5 ? uClay : hmK < 2.5 ? uShorts : uTights;
-    if (uTwin > 0.5 && hmK < 0.5) { int tg = int(vTg + 0.5); float hh = max(uHeadH, 0.0001); vec3 dh = vO - uHeadC; float hu = dot(dh, uHeadU) / hh, hf = dot(dh, uHeadF) / hh;   /* dijital ikiz: forma, ayakkabı, saç */
+    if (uTwin > 1.5) base = vTw; else if (uTwin > 0.5 && hmK < 0.5) { int tg = int(vTg + 0.5); float hh = max(uHeadH, 0.0001); vec3 dh = vO - uHeadC; float hu = dot(dh, uHeadU) / hh, hf = dot(dh, uHeadF) / hh;   /* dijital ikiz: forma, ayakkabı, saç */
       if (tg == 0) base = uShirt; else if (tg >= 13) base = uTwShoe; else if (tg == 2 && (hu > 0.16 || (hu > -0.12 && hf < -0.22))) base = uTwHair; } }   // gerçekçi figür: kil ten, şort (geçişte ara renk yok)   // gerçekçi figür: kil ten, forma, şort, tayt
   if (uLight > 0.5 && uBallf < 0.5 && uClothf < 0.5 && uHM < 0.5) {   // açık renk: koyu giysi -> açık gri ten; beyaz logo -> turuncu; işaretçi/ayakkabı açık
     float lum = dot(base, vec3(0.299, 0.587, 0.114)); float sat = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
@@ -8489,7 +8489,7 @@ void main(){
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
     gl.useProgram(pr);
     const U = {}; for (const k of ['uCP', 'uR', 'uU', 'uF', 'uFocal', 'uC', 'uWH', 'uState', 'uBall', 'uBallC', 'uTex', 'uL', 'uRed', 'uAmb', 'uBallCol', 'uFill', 'uLift', 'uLight', 'uPass', 'uGlass', 'uHasTex', 'uXray', 'uCPf', 'uBallf', 'uClothf', 'uHM', 'uHMcav', 'uClay', 'uTights', 'uTwin', 'uTwShoe', 'uTwHair', 'uShirt', 'uShorts', 'uLogo', 'uHeadC', 'uHeadU', 'uHeadF', 'uHeadH', 'uGhost', 'uGhostCol', 'uBallRot', 'uDepth', 'uGhSh']) U[k] = gl.getUniformLocation(pr, k);
-    const A = {}; for (const k of ['aPos', 'aNrm', 'aUV', 'aCol', 'aTag', 'aCloth']) A[k] = gl.getAttribLocation(pr, k);
+    const A = {}; for (const k of ['aPos', 'aNrm', 'aUV', 'aCol', 'aTag', 'aCloth', 'aTw']) A[k] = gl.getAttribLocation(pr, k);
     const buf = (data, usage) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, usage); return b; };
     const B = { pos: buf(new Float32Array(n * 3), gl.DYNAMIC_DRAW), nrm: buf(new Float32Array(n * 3), gl.DYNAMIC_DRAW), uv: buf(uv, gl.STATIC_DRAW), col: buf(col, gl.STATIC_DRAW), tag: buf(tagIx, gl.STATIC_DRAW), cl0: buf(new Float32Array(n * 4), gl.STATIC_DRAW),
       cpos: buf(new Float32Array(nc * 3), gl.DYNAMIC_DRAW), cnrm: buf(new Float32Array(nc * 3), gl.DYNAMIC_DRAW), cuv: buf(cUV, gl.STATIC_DRAW), ccol: buf(cCol, gl.STATIC_DRAW), ctag: buf(cTag, gl.STATIC_DRAW), ccl: buf(new Float32Array(clL), gl.STATIC_DRAW) };
@@ -8596,7 +8596,7 @@ function mkglDraw(g, cam, figs, opt, w, h, dpr) {
     let HB = null; const hmCols = () => { const sc = mkUniCol(APP.settings.uniShirt || 'mavi'), hc = mkUniCol(!APP.settings.uniShorts || APP.settings.uniShorts === 'ayni' ? (APP.settings.uniShirt || 'mavi') : APP.settings.uniShorts);
       gl.uniform3fv(U.uShirt, sc); gl.uniform3fv(U.uShorts, hc); gl.uniform3fv(U.uTights, [0.07, 0.07, 0.08]); gl.uniform3fv(U.uClay, light ? [0.74, 0.73, 0.71] : [0.80, 0.79, 0.77]);
       if ((APP.settings.figTone || 'koyu') === 'koyu' && !opt.figColor) { gl.uniform3fv(U.uShirt, [0.19, 0.20, 0.23]); gl.uniform3fv(U.uShorts, [0.15, 0.16, 0.18]); gl.uniform3fv(U.uTights, [0.12, 0.12, 0.14]); gl.uniform3fv(U.uClay, [0.30, 0.32, 0.36]); }
-      const tw = !gh && typeof twinColors === 'function' ? twinColors() : null; if (tw && U.uTwin) { gl.uniform3fv(U.uShirt, tw.shirt); gl.uniform3fv(U.uShorts, tw.shorts); gl.uniform3fv(U.uClay, tw.skin); gl.uniform3fv(U.uTights, tw.shorts); gl.uniform3fv(U.uTwShoe, tw.shoe); gl.uniform3fv(U.uTwHair, tw.hair); gl.uniform1f(U.uTwin, 1); } };   // tek koyu ton (ten/şort ayrımı yok)
+      const tw = !gh && typeof twinColors === 'function' ? twinColors() : null; if (tw && U.uTwin) { gl.uniform3fv(U.uShirt, tw.shirt); gl.uniform3fv(U.uShorts, tw.shorts); gl.uniform3fv(U.uClay, tw.skin); gl.uniform3fv(U.uTights, tw.shorts); gl.uniform3fv(U.uTwShoe, tw.shoe); gl.uniform3fv(U.uTwHair, tw.hair); gl.uniform1f(U.uTwin, 1); const tb = tw.foto && typeof twinBuf === 'function' ? twinBuf(gl) : null; if (tb && A.aTw >= 0) { attr(tb, A.aTw, 3, gl.UNSIGNED_BYTE, true); gl.uniform1f(U.uTwin, 2); } } };   // tek koyu ton (ten/şort ayrımı yok)
     if (hmOn) { const R = hmBuild(Pp, on, opt.hmPrm || hmParams()); HB = hmGL(gl); gl.bindBuffer(gl.ARRAY_BUFFER, HB.pos); gl.bufferData(gl.ARRAY_BUFFER, R.P, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, HB.nrm); gl.bufferData(gl.ARRAY_BUFFER, R.N, gl.DYNAMIC_DRAW); }
     else if (uniNew) { const R = hmUniOnMK(Pp, on); HB = hmGL(gl); gl.bindBuffer(gl.ARRAY_BUFFER, HB.upos); gl.bufferData(gl.ARRAY_BUFFER, R.P, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, HB.unrm); gl.bufferData(gl.ARRAY_BUFFER, R.N, gl.DYNAMIC_DRAW); }
     if (uni) { const cp = MKGL.cpos, cn = MKGL.cnrm, cV = MKGL.cV, off = MKGL.cOff; for (let i = 0; i < MKGL.nc; i++) { const g0 = cV[i] * 3, o3 = i * 3, l = Math.hypot(nrm[g0], nrm[g0 + 1], nrm[g0 + 2]) || 1, k = off[i] / l;
@@ -8605,7 +8605,7 @@ function mkglDraw(g, cam, figs, opt, w, h, dpr) {
     const body = pass => {
       gl.uniform1f(U.uPass, pass); gl.uniform1f(U.uBall, 0); gl.uniform1f(U.uBallf, 0); gl.uniform1fv(U.uState, states); gl.uniform1f(U.uClothf, 0); gl.uniform1f(U.uHM, 0);
       if (hmOn) { hmCols(); const hp = opt.hmPrm || hmParams(); gl.uniform1f(U.uHMcav, (1 - hp.kid) * (0.35 + 0.65 * hp.mus)); gl.uniform1f(U.uHM, 1); attr(HB.pos, A.aPos, 3, gl.FLOAT, false); attr(HB.nrm, A.aNrm, 3, gl.FLOAT, false); attr(HB.uv, A.aUV, 2, gl.UNSIGNED_SHORT, true); attr(HB.col, A.aCol, 4, gl.UNSIGNED_BYTE, true); attr(HB.tag, A.aTag, 1, gl.FLOAT, false); attr(HB.cl, A.aCloth, 4, gl.FLOAT, false);
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, HB.idx); gl.drawElements(gl.TRIANGLES, HB.nidx, gl.UNSIGNED_SHORT, 0); gl.uniform1f(U.uHM, 0); return; }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, HB.idx); gl.drawElements(gl.TRIANGLES, HB.nidx, gl.UNSIGNED_SHORT, 0); gl.uniform1f(U.uHM, 0); if (A.aTw >= 0) gl.disableVertexAttribArray(A.aTw); if (U.uTwin) gl.uniform1f(U.uTwin, 0); return; }
       attr(B.pos, A.aPos, 3, gl.FLOAT, false); attr(B.nrm, A.aNrm, 3, gl.FLOAT, false); attr(B.uv, A.aUV, 2, gl.UNSIGNED_SHORT, true); attr(B.col, A.aCol, 4, gl.UNSIGNED_BYTE, true); attr(B.tag, A.aTag, 1, gl.FLOAT, false); attr(B.cl0, A.aCloth, 4, gl.FLOAT, false);
       if (opt.noMarkers || gh) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.nomk); gl.drawElements(gl.TRIANGLES, B.nnomk, gl.UNSIGNED_SHORT, 0); }
       else if (uni) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.keep); gl.drawElements(gl.TRIANGLES, B.nkeep, gl.UNSIGNED_SHORT, 0); }
@@ -8627,7 +8627,7 @@ function mkglDraw(g, cam, figs, opt, w, h, dpr) {
       gl.uniformMatrix3fv(U.uBallRot, false, mkBallRot(fig.ev));
       const ballDim = false; gl.uniform1fv(U.uState, new Float32Array(17).fill(ballDim ? 2 : 0));
       attr(B.bpos, A.aPos, 3, gl.FLOAT, false); attr(B.bpos, A.aNrm, 3, gl.FLOAT, false);
-      for (const k of ['aUV', 'aCol', 'aTag', 'aCloth']) if (A[k] >= 0) gl.disableVertexAttribArray(A[k]); if (A.aCloth >= 0) gl.vertexAttrib4f(A.aCloth, 0, 0, 0, 0); gl.uniform1f(U.uClothf, 0);
+      for (const k of ['aUV', 'aCol', 'aTag', 'aCloth', 'aTw']) if (A[k] >= 0) gl.disableVertexAttribArray(A[k]); if (A.aCloth >= 0) gl.vertexAttrib4f(A.aCloth, 0, 0, 0, 0); gl.uniform1f(U.uClothf, 0);
       if (A.aCol >= 0) gl.vertexAttrib4f(A.aCol, 1, 1, 1, 1); if (A.aTag >= 0) gl.vertexAttrib1f(A.aTag, 0); if (A.aUV >= 0) gl.vertexAttrib2f(A.aUV, 0, 0);
       gl.uniform1f(U.uPass, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.bidx); gl.drawElements(gl.TRIANGLES, B.bn, gl.UNSIGNED_SHORT, 0);
     };
@@ -12673,35 +12673,106 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-ppz]
   else if (k === 'in') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.ppz,application/octet-stream'; inp.onchange = () => { const f = inp.files && inp.files[0]; if (f) ppzImport(f).catch(er => toast('Bu dosya geçerli bir tam yedek değil.')); }; inp.click(); } });
 if (typeof openModal === 'function') { const _omP = openModal; openModal = function (title, body, foot) { if (typeof body === 'string' && body.includes('data-act="backup"') && !body.includes('data-ppz')) body = body.replace('<button class="btn sm" data-act="backup">', `<button class="btn sm pri" data-ppz="all">⬇ Tam yedek (.ppz)</button><button class="btn sm" data-ppz="one">⬇ Bu sporcu (.ppz)</button><button class="btn sm" data-ppz="in">⬆ Tam yedeği yükle</button><br><span class="note">Tam yedek fotoğrafları, video karelerini ve klipleri de taşır; başka cihazda "Tam yedeği yükle" ile açılır.</span><br><button class="btn sm" data-act="backup">`); return _omP.call(this, title, body, foot); }; }
 
-/* ===== Dijital ikiz (Yol 1): sporcunun duruş fotoğraflarından gelen görünüş, mevcut ve ideal figürde =====
-   Ölçüler (boy, kilo, uzuv, genişlikler) zaten profilden figüre işleniyor; ikiz bunlara görünüşü ekler:
-   ten, forma, şort, ayakkabı, saç rengi. "Gerçekçi" = renkli dolu figür, "Dış hat" = sporcunun hatları + iskelet. */
+/* ===== Dijital ikiz: sporcunun duruş fotoğraflarından görünüşü — isteğe bağlı, sporcuya göre =====
+   Sporcu başına seçim (p.twinUse): kapali (varsayılan) · renkli (fotoğraftan alınan renkler) · foto (fotoğraflar figüre kaplanır).
+   Görünüm (APP.settings.twin): oto (rapor dış hat, video gerçekçi) · gercekci · hat. */
 var TWIN_REAL = false;
-if (APP.settings.twin == null) APP.settings.twin = 'oto';
+if (APP.settings.twin == null || APP.settings.twin === 'kapali') APP.settings.twin = 'oto';
 const twC = v => Array.isArray(v) && v.length === 3 && v.every(x => isFinite(+x)) ? v.map(x => clamp(Math.round(+x), 0, 255)) : null;
+const TW_USE = [['kapali', 'Kullanma (standart figür)'], ['renkli', 'Renkli ikiz'], ['foto', 'Fotoğraflı ikiz']];
 function twinSet(p, t) {
-  if (!p || !t) return; const o = { v: 1, from: String(t.from || 'front').slice(0, 8), date: new Date().toISOString().slice(0, 10) }; let n = 0;
+  if (!p || !t) return; const o = { v: 2, from: String(t.from || 'front').slice(0, 8), date: new Date().toISOString().slice(0, 10) }; let n = 0;
   for (const k of ['skin', 'shirt', 'shorts', 'shoe', 'hair']) { const c = twC(t[k]); if (c) { o[k] = c; n++; } }
-  if (n >= 3) { p.twin = o; try { Store.touch('player', p); persist(); } catch (e) { } toast('Dijital ikiz kuruldu: figür sporcunun ten, forma ve ayakkabı renklerini kullanıyor.', 4200); }
+  if (n < 3) return; const prevUse = p.twinUse; p.twin = o; p.twinUse = prevUse === 'renkli' || prevUse === 'foto' ? prevUse : 'kapali';
+  const done = () => { try { Store.touch('player', p); persist(); } catch (e) { } twinBufKey = null; twinPreview(p); };
+  if (t.views && typeof t.views === 'object') twinBake(p, t.views).then(ok => { if (ok) toast('Fotoğraflı ikiz hazırlandı.'); done(); }).catch(e => { console.warn('ikiz kaplama', e); done(); });
+  else done();
 }
-function twinOf(p) { const pl = p || (typeof player === 'function' && player()); return pl && pl.twin && pl.twin.skin ? pl.twin : null; }
+function twinOf(p) { const pl = p || (typeof player === 'function' && player()); return pl && pl.twin && pl.twin.skin && (pl.twinUse === 'renkli' || pl.twinUse === 'foto') ? pl.twin : null; }
 function twinLook(opt) {
-  const m = APP.settings.twin || 'oto', base = APP.settings.figLook || 'hat'; if (!twinOf() || m === 'kapali') return base;
+  const m = APP.settings.twin || 'oto', base = APP.settings.figLook || 'hat'; if (!twinOf()) return base;
   if (m === 'gercekci') return 'dolu'; if (m === 'hat') return 'hat'; return opt && opt.twinReal ? 'dolu' : base;
 }
-/* GL için 0..1 renkler; ışık farkı: çok koyu/açık ölçümler makul aralığa çekilir (fotoğraf gölgesi figür gölgesiyle ikiye katlanmasın) */
 function twinColors() {
-  if (!TWIN_REAL) return null; const t = twinOf(); if (!t) return null;
+  if (!TWIN_REAL) return null; const p = player(), t = twinOf(p); if (!t) return null;
   const f = (c, d, lo = 0.05, hi = 0.92) => { const v = (c || d).map(x => x / 255); const l = 0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]; const k = l < lo ? lo / Math.max(l, 0.01) : l > hi ? hi / l : 1; return v.map(x => clamp(x * k * 1.08, 0, 1)); };
   const skin = f(t.skin, [196, 150, 120], 0.22, 0.85), shirt = f(t.shirt, [40, 70, 140]);
-  return { skin, shirt, shorts: f(t.shorts, t.shirt || [30, 30, 36]), shoe: f(t.shoe, [235, 235, 235]), hair: f(t.hair, [40, 30, 25], 0.03, 0.7) };
+  return { skin, shirt, shorts: f(t.shorts, t.shirt || [30, 30, 36]), shoe: f(t.shoe, [235, 235, 235]), hair: f(t.hair, [40, 30, 25], 0.03, 0.7), foto: p.twinUse === 'foto' && !!t.vc };
+}
+/* ---- fotoğraflı ikiz: fotoğrafları figürün her noktasına kaplama (bir kez hesaplanır, sporcuyla kaydedilir) ---- */
+function twMesh() {
+  const ev = (typeof psEvalPair === 'function' && psEvalPair().evA) || null; if (!ev) return null; hmInit();
+  const Pp = mkSkin(ev.sk), on = new Float32Array(Pp.length), T = MK.T;
+  for (let t = 0; t < MK.nt; t++) { const a = T[t * 3] * 3, b = T[t * 3 + 1] * 3, c = T[t * 3 + 2] * 3;
+    const ux = Pp[b] - Pp[a], uy = Pp[b + 1] - Pp[a + 1], uz = Pp[b + 2] - Pp[a + 2], vx = Pp[c] - Pp[a], vy = Pp[c + 1] - Pp[a + 1], vz = Pp[c + 2] - Pp[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; for (const i of [a, b, c]) { on[i] += nx; on[i + 1] += ny; on[i + 2] += nz; } }
+  for (let i = 0; i < on.length; i += 3) { const l = Math.hypot(on[i], on[i + 1], on[i + 2]) || 1; on[i] /= l; on[i + 1] /= l; on[i + 2] /= l; }
+  const R = hmBuild(Pp, on, hmParams()); return { P: R.P.slice(), N: R.N.slice(), J: ev.sk.J, nv: HMF.nv };
+}
+const twImg = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+async function twinBake(p, views) {
+  const M = twMesh(); if (!M) return false; const { P, N, J, nv } = M, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const hz = v => { const l = Math.hypot(v[0], v[2]) || 1; return [v[0] / l, 0, v[2] / l]; }, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const right = hz(sub(J.shR, J.shL)), fwd = hz(sub(mid3(J.toeR, J.toeL), mid3(J.heelR, J.heelL))), S = getCtx().shootSide || 'R';
+  const MAP = { nose: J.head, earR: J.head, earL: J.head, shR: J.shR, shL: J.shL, elR: J.elR, elL: J.elL, wrR: J.wrR, wrL: J.wrL, hipR: J.hipR, hipL: J.hipL, knR: J.knR, knL: J.knL, anR: J.anR, anL: J.anL, heelR: J.heelR, heelL: J.heelL, toeR: J.toeR, toeL: J.toeL };
+  const acc = new Float32Array(nv * 4); const dbg = (window.__twd = {});
+  for (const role of ['front', 'side', 'back']) { const V = views[role]; if (!V || !V.src || !V.pts) continue; let im; try { im = await twImg(V.src); } catch (e) { continue; }
+    const W = V.w || im.naturalWidth, H = V.h || im.naturalHeight, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, W, H); const D = g.getImageData(0, 0, W, H).data;
+    const hAx = role === 'side' ? fwd : right, camDir = role === 'front' ? fwd : role === 'back' ? [-fwd[0], 0, -fwd[2]] : (S === 'R' ? right : [-right[0], 0, -right[2]]);
+    /* doğrusal uydurma: görüntü x = a·(yatay eksen) + b, y = c·(yükseklik) + d — işaret serbest (ayna/yan otomatik) */
+    const fit = (xs, ys) => { const n = xs.length, mx = xs.reduce((s, v) => s + v, 0) / n, my = ys.reduce((s, v) => s + v, 0) / n; let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; } const a = sxx > 1e-9 ? sxy / sxx : 0; return [a, my - a * mx]; };
+    const keys = Object.keys(V.pts).filter(k => MAP[k] && !(role === 'side' && /L$/.test(k) !== (S === 'L') && /[RL]$/.test(k)));
+    const ks = keys.filter(k => k !== 'nose' && (role === 'side' || !/^ear/.test(k))); if (ks.length < 5) continue;
+    const [ax, bx] = fit(ks.map(k => dot(MAP[k], hAx)), ks.map(k => V.pts[k][0] * W)), [ay, by] = fit(ks.map(k => MAP[k][1]), ks.map(k => V.pts[k][1] * H));
+    dbg[role] = { ks: ks.length, ax, ay, bx, by }; if (!(Math.abs(ax) > 0) || !(ay < 0)) continue;
+    /* görünürlük: kaba derinlik tamponu (kameraya en yakın yüzey boyanır, arkada kalan yer boyanmaz) */
+    const G = 96, gw = Math.ceil(W / (H / G)), zb = new Float32Array(gw * G).fill(-1e9), cell = H / G, px = new Float32Array(nv * 2), dz = new Float32Array(nv);
+    for (let i = 0; i < nv; i++) { const q = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]; const x = ax * dot(q, hAx) + bx, y = ay * q[1] + by; px[i * 2] = x; px[i * 2 + 1] = y; dz[i] = dot(q, camDir);
+      const gx = Math.floor(x / cell), gy = Math.floor(y / cell); if (gx >= 0 && gy >= 0 && gx < gw && gy < G) { const j = gy * gw + gx; if (dz[i] > zb[j]) zb[j] = dz[i]; } }
+    const tol = 0.035 * Math.abs(J.head[1] - J.anR[1]) / 1.6;
+    for (let i = 0; i < nv; i++) { const x = px[i * 2], y = px[i * 2 + 1]; if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue; const gx = Math.floor(x / cell), gy = Math.floor(y / cell), j = gy * gw + gx; if (dz[i] < zb[j] - tol) continue;
+      const nd = N[i * 3] * camDir[0] + N[i * 3 + 1] * camDir[1] + N[i * 3 + 2] * camDir[2]; if (nd <= 0.15) continue; const w = nd * nd * (role === 'side' ? 0.7 : 1);
+      const o = ((y | 0) * W + (x | 0)) * 4; acc[i * 4] += D[o] * w; acc[i * 4 + 1] += D[o + 1] * w; acc[i * 4 + 2] += D[o + 2] * w; acc[i * 4 + 3] += w; } }
+  let seen = 0; for (let i = 0; i < nv; i++) if (acc[i * 4 + 3] > 0) seen++; dbg.seen = seen / nv; if (seen < nv * 0.12) return false;
+  /* görünmeyen yerler (koltuk altı, kol içi, tepe): komşulardan doldurulur */
+  const col = new Float32Array(nv * 3), has = new Uint8Array(nv); for (let i = 0; i < nv; i++) if (acc[i * 4 + 3] > 0) { for (let k = 0; k < 3; k++) col[i * 3 + k] = acc[i * 4 + k] / acc[i * 4 + 3]; has[i] = 1; }
+  const T = HMF.T, nt = HMF.nt; for (let it = 0; it < 60; it++) { let ch = 0; const sum = new Float32Array(nv * 4);
+    for (let t = 0; t < nt; t++) { const v = [T[t * 3], T[t * 3 + 1], T[t * 3 + 2]]; for (const a of v) if (!has[a]) for (const b of v) if (has[b]) { sum[a * 4] += col[b * 3]; sum[a * 4 + 1] += col[b * 3 + 1]; sum[a * 4 + 2] += col[b * 3 + 2]; sum[a * 4 + 3]++; } }
+    for (let i = 0; i < nv; i++) if (!has[i] && sum[i * 4 + 3] > 0) { for (let k = 0; k < 3; k++) col[i * 3 + k] = sum[i * 4 + k] / sum[i * 4 + 3]; has[i] = 2; ch++; } for (let i = 0; i < nv; i++) if (has[i] === 2) has[i] = 1; if (!ch) break; }
+  const sk = p.twin.skin || [180, 140, 120]; const u8 = new Uint8Array(nv * 3); for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) u8[i * 3 + k] = has[i] ? clamp(Math.round(col[i * 3 + k]), 0, 255) : sk[k];
+  let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  p.twin.vc = btoa(bin); p.twin.nv = nv; p.twin.cover = Math.round(seen / nv * 100); return true;
+}
+function mid3(a, b) { return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; }
+let twinBufKey = null, twinBufGL = null, twinBufB = null;
+function twinBuf(gl) {
+  const p = player(), t = p && p.twin; if (!t || !t.vc) return null; const key = p.id + ':' + t.vc.length + ':' + t.date;
+  if (twinBufGL === gl && twinBufKey === key) return twinBufB; if (t.nv !== HMF.nv) return null;
+  const s = atob(t.vc), u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+  if (twinBufGL === gl && twinBufB) gl.deleteBuffer(twinBufB); twinBufB = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, twinBufB); gl.bufferData(gl.ARRAY_BUFFER, u8, gl.STATIC_DRAW); twinBufGL = gl; twinBufKey = key; return twinBufB;
+}
+/* ---- önizleme: kurulunca sor; standart ve ikiz yan yana ---- */
+function twinShot(use) {
+  const p = player(), keep = p.twinUse, keepL = APP.settings.twin, cv = document.createElement('canvas'); cv.width = 300; cv.height = 440; p.twinUse = use; APP.settings.twin = 'gercekci';
+  try { const cam = new Camera(psCam('front')); renderScene(cv, cam, { twinReal: true, figures: [{ ev: psEvalPair().evA, style: 'solid' }], court: false, modMus: new Set(), detail: 2, noOutline: true }); } catch (e) { console.warn(e); }
+  p.twinUse = keep; APP.settings.twin = keepL; return cv.toDataURL('image/jpeg', 0.85);
+}
+function twinPreview(p) {
+  if (!p || !p.twin || p !== player()) return; const t = p.twin, opts = [['kapali', 'Standart']].concat([['renkli', 'Renkli ikiz']]).concat(t.vc ? [['foto', 'Fotoğraflı ikiz']] : []);
+  const cards = opts.map(([u, l]) => `<div style="flex:1;min-width:120px;text-align:center"><img src="${twinShot(u)}" style="width:100%;border-radius:8px;background:#111"><button class="btn sm ${u === 'kapali' ? '' : 'pri'}" data-twin-pick="${u}" style="margin-top:.4rem;width:100%">${u === 'kapali' ? 'Kullanma' : l + ' kullan'}</button><div class="note">${l}</div></div>`).join('');
+  openModal('Dijital ikiz · ' + (p.name || ''), `<p class="note">İkiz hazır. Beğendiysen seç; beğenmezsen "Kullanma" de, hiçbir şey değişmez. Sonra Ayarlar → 3B Figür'den değiştirebilirsin.${t.vc ? ` Fotoğraf kaplaması figürün %${t.cover || 0}'ini görüntüden aldı, kalan yerler komşu renklerle dolduruldu.` : ''}</p><div style="display:flex;gap:.6rem;flex-wrap:wrap">${cards}</div>`, `<button class="btn" id="mDone">Kapat</button>`);
 }
 function twinNote() {
-  const t = twinOf(); if (!t) return 'İkiz, SkillSet\'te önden/yandan/arkadan duruş fotoğrafı çekilip koda aktarıldığında kendiliğinden kurulur.';
+  const p = player(), t = p && p.twin; if (!t) return 'İkiz, SkillSet\'te önden/yandan/arkadan duruş fotoğrafı çekilip koda aktarıldığında hazırlanır; sen seçmeden kullanılmaz.';
   const sw = c => c ? `<span style="display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin:0 3px;background:rgb(${c.join(',')})"></span>` : '';
-  return `İkiz hazır (${t.date || ''}): ten${sw(t.skin)} forma${sw(t.shirt)} şort${sw(t.shorts)} ayakkabı${sw(t.shoe)} saç${sw(t.hair)}. İdeal figür de aynı bedenle çizilir. <button class="btn sm" data-twin-del>İkizi sil</button>`;
+  const btns = TW_USE.filter(([u]) => u !== 'foto' || t.vc).map(([u, l]) => `<button class="btn sm ${(p.twinUse || 'kapali') === u ? 'pri' : ''}" data-twin-pick="${u}">${l}</button>`).join('');
+  return `<b>${esc(p.name || '')}</b> için ikiz (${t.date || ''}): ten${sw(t.skin)} forma${sw(t.shirt)} şort${sw(t.shorts)} ayakkabı${sw(t.shoe)} saç${sw(t.hair)}<br>${btns} <button class="btn sm" data-twin-prev>Önizle</button> <button class="btn sm dn" data-twin-del>İkizi sil</button>`;
 }
-document.addEventListener('click', e => { if (!e.target.closest('[data-twin-del]')) return; const p = player(); if (p && p.twin) { delete p.twin; Store.touch('player', p); persist(); bump(); toast('Dijital ikiz silindi.'); } });
+document.addEventListener('click', e => {
+  const pk = e.target.closest('[data-twin-pick]'), p = player(); if (pk && p && p.twin) { p.twinUse = pk.dataset.twinPick; Store.touch('player', p); persist(); bump(); closeModal(); toast(p.twinUse === 'kapali' ? 'Standart figür kullanılıyor.' : p.twinUse === 'foto' ? 'Fotoğraflı ikiz seçildi.' : 'Renkli ikiz seçildi.'); return; }
+  if (e.target.closest('[data-twin-prev]') && p) { twinPreview(p); return; }
+  if (e.target.closest('[data-twin-del]') && p && p.twin) { delete p.twin; delete p.twinUse; Store.touch('player', p); persist(); bump(); closeModal(); toast('Dijital ikiz silindi.'); }
+});
 
 
 /* ===== SkillSet (giriş): aynı programın içinde, kendi kapsamında ===== */
@@ -14782,9 +14853,16 @@ async function twinSample() {
   const order = ['front', 'side', 'back'], got = {};
   for (const role of order) for (const k of Object.keys(SS.media)) { const m = SS.media[k]; if (!STEPS[k] || STEPS[k].role !== role || !m || !m.res || !m.res.a || got[role]) continue;
     try { const c = await postStill(m); const t = twinFromImage(c, m.res.a.Ls, m.w, m.h); if (t) got[role] = t; } catch (e) { console.warn('ikiz', e); } }
-  const src = got.front || got.side || got.back; if (!src) return null; const o = { v: 1, from: got.front ? 'front' : got.side ? 'side' : 'back' };
+  const src = got.front || got.side || got.back; if (!src) return null;
+  /* fotoğraflı ikiz için: iskelet çizilmemiş ham fotoğraf + nokta konumları (program figüre kaplar) */
+  const views = {}, KEYS = ['nose', 'earR', 'earL', 'shR', 'shL', 'elR', 'elL', 'wrR', 'wrL', 'hipR', 'hipL', 'knR', 'knL', 'anR', 'anL', 'heelR', 'heelL', 'toeR', 'toeL'];
+  for (const role of order) for (const k of Object.keys(SS.media)) { const m = SS.media[k]; if (!STEPS[k] || STEPS[k].role !== role || !m || !m.res || !m.res.a || views[role]) continue;
+    try { const c = await postStill(m), sc = Math.min(1, 900 / c.height), o2 = document.createElement('canvas'); o2.width = Math.round(c.width * sc); o2.height = Math.round(c.height * sc); o2.getContext('2d').drawImage(c, 0, 0, o2.width, o2.height);
+      const pts = {}; for (const q of KEYS) { const ov = m.ovrA && m.ovrA[q]; const v = ov || lmGet(m.res.a.Ls, q); pts[q] = [Math.round(v[0] * 1e4) / 1e4, Math.round(v[1] * 1e4) / 1e4]; }
+      views[role] = { src: o2.toDataURL('image/jpeg', 0.85), w: o2.width, h: o2.height, pts }; } catch (e) { console.warn('ikiz foto', e); } } const o = { v: 1, from: got.front ? 'front' : got.side ? 'side' : 'back' };
   for (const key of ['skin', 'shirt', 'shorts', 'shoe']) o[key] = (got.front && got.front[key]) || (got.side && got.side[key]) || (got.back && got.back[key]) || null;
   o.hair = (got.back && got.back.hair) || (got.front && got.front.hair) || (got.side && got.side.hair) || null;   /* saç: arkadan en güvenilir */
+  if (Object.keys(views).length) o.views = views;
   return o;
 }
 if (typeof mediaForCode === 'function') { const _mfcT = mediaForCode; mediaForCode = async function (m) { const x = await _mfcT(m); try { const t = await twinSample(); if (t && x) x.twin = t; } catch (e) { console.warn(e); } return x; }; }
