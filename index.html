@@ -2440,7 +2440,7 @@ function drawPolyline3(g, cam, pts, style) {
   Object.assign(g, style); g.stroke();
 }
 /* Ana sahne çizimi */
-function renderScene(canvas, cam, opt) {
+function renderScene(canvas, cam, opt) { try { TWIN_REAL = typeof twinLook === 'function' && twinLook(opt) === 'dolu' && !!twinOf(); } catch (e) { }
   const g = canvas.getContext('2d');
   const dpr = canvas._dpr || 1;
   const w = canvas.width / dpr, h = canvas.height / dpr;
@@ -2497,7 +2497,7 @@ function renderScene(canvas, cam, opt) {
   const ghShadow = ghWant && !opt.transparent && !opt.ghostGlassForce && (APP.settings.idealLook || 'golge') === 'golge';   // 3B izleme: ideal koyu gölge (opaklık düşük); fotoğraf üstünde cam kalır
   const merge = ghWant && !ghShadow && glFigs.length && glFigs.length === solid.length && !opt.xray;
   /* dış hat + iskelet görünümü (3B izleme): sporcu beyaz, ideal yeşil; kas ve gövde gölgesi yok, iskelet uzuvları ayırır */
-  const lineMode = !opt.transparent && !opt.xray && !opt.noOutline && (APP.settings.figLook || 'hat') === 'hat' && glFigs.length && typeof figOutline === 'function';
+  const lineMode = !opt.transparent && !opt.xray && !opt.noOutline && (typeof twinLook === 'function' ? twinLook(opt) : (APP.settings.figLook || 'hat')) === 'hat' && glFigs.length && typeof figOutline === 'function';
   if (lineMode) { const okS = figOutline(g, cam, glFigs, opt, w, h, dpr, { line: 'rgba(255,255,255,.95)', fill: 'rgba(255,255,255,.08)', bone: 'rgba(255,255,255,.95)', dash: false }); const okG = ghWant ? figOutline(g, cam, ghostFigs, opt, w, h, dpr, { line: 'rgba(150,245,190,.95)', fill: 'rgba(110,235,160,.06)', bone: 'rgba(60,207,122,1)', dash: true }) : true;
     var lineDone = okS && okG; }
   let glUsed = lineDone ? true : glFigs.length ? mkglDraw(g, cam, glFigs, merge ? Object.assign({}, opt, { noComposite: true }) : opt, w, h, dpr) : false;
@@ -4012,7 +4012,7 @@ function openSettings() {
     <div class="sl" style="margin-top:.4rem"><label>Forma rengi</label></div>${segv('uniShirt', 'uniShirt', Object.entries(MK_UNI_NAMES))}
     <div class="sl" style="margin-top:.4rem"><label>Şort rengi</label></div>${segv('uniShorts', 'uniShorts', [['ayni', 'Formayla aynı'], ...Object.entries(MK_UNI_NAMES)])}
     <div class="sl" style="margin-top:.5rem"><label>Odakta geri kalan vücut</label></div>${segv('mkFocus', 'mkFocus', [['koyu', 'Koyu (katı)'], ['cam', 'Cam (saydam)']])}
-    <div class="sl" style="margin-top:.5rem"><label>Figür görünümü (3B)</label></div>${segv('figLook', 'figLook', [['hat', 'Dış hat + iskelet'], ['dolu', 'Dolu figür']])}
+    <div class="sl" style="margin-top:.5rem"><label>Figür görünümü (3B)</label></div>${segv('figLook', 'figLook', [['hat', 'Dış hat + iskelet'], ['dolu', 'Dolu figür']])}<div class="sl" style="margin-top:.5rem"><label>Dijital ikiz (duruş fotoğraflarından)</label></div>${segv('twin', 'twin', [['oto', 'Oto · rapor dış hat, video gerçekçi'], ['gercekci', 'Gerçekçi'], ['hat', 'Dış hat'], ['kapali', 'Kapalı']])}<p class="note">${typeof twinNote === 'function' ? twinNote() : ''}</p>
     <div class="sl" style="margin-top:.5rem"><label>Figür tonu</label></div>${segv('figTone', 'figTone', [['koyu', 'Tek koyu ton'], ['renkli', 'Ten ve forma']])}
     <div class="sl" style="margin-top:.5rem"><label>Belgeselde sporcu adı</label></div>${segv('docName', 'docName', [[true, 'Göster'], [false, 'Gizle']])}
     <div class="sl" style="margin-top:.5rem"><label>3B'de ideal</label></div>${segv('idealLook', 'idealLook', [['golge', 'Koyu gölge (saydam)'], ['cam', 'Cam']])}
@@ -8406,7 +8406,7 @@ precision highp float;
 precision mediump float;
 #endif
  uniform sampler2D uTex; uniform vec3 uL, uCPf, uRed, uAmb, uBallCol, uFill; uniform float uLift, uLight, uPass, uGlass, uBallf, uHasTex, uXray;
-uniform float uClothf; uniform vec3 uShirt, uShorts, uLogo; uniform float uHM, uHMcav; uniform vec3 uClay, uTights; uniform vec3 uHeadC, uHeadU, uHeadF, uGhostCol; uniform float uHeadH, uGhost, uDepth, uGhSh; uniform mat3 uBallRot;
+uniform float uClothf; uniform vec3 uShirt, uShorts, uLogo; uniform float uHM, uHMcav; uniform vec3 uClay, uTights; uniform float uTwin; uniform vec3 uTwShoe, uTwHair; uniform vec3 uHeadC, uHeadU, uHeadF, uGhostCol; uniform float uHeadH, uGhost, uDepth, uGhSh; uniform mat3 uBallRot;
 varying vec3 vN; varying vec2 vUV; varying vec4 vCol; varying float vSt; varying vec3 vW; varying vec3 vO; varying vec4 vCl; varying float vTg; varying vec3 vS3;
 void main(){
   vec3 n = normalize(vN); vec3 V = normalize(uCPf - vW); if (dot(n, V) < 0.0) n = -n;
@@ -8440,7 +8440,9 @@ void main(){
   else if (vCol.a > 0.5) base = vec3(0.12);
   else base = vCol.rgb;
   float hmK = floor(vCol.r * 255.0 / 60.0 + 0.5);
-  if (uHM > 0.5 && uBallf < 0.5) { hmK = vCol.r * 255.0 > 150.0 ? 3.0 : vCol.r * 255.0 > 60.0 ? 2.0 : 0.0; base = hmK < 0.5 ? uClay : hmK < 2.5 ? uShorts : uTights; }   // gerçekçi figür: kil ten, şort (geçişte ara renk yok)   // gerçekçi figür: kil ten, forma, şort, tayt
+  if (uHM > 0.5 && uBallf < 0.5) { hmK = vCol.r * 255.0 > 150.0 ? 3.0 : vCol.r * 255.0 > 60.0 ? 2.0 : 0.0; base = hmK < 0.5 ? uClay : hmK < 2.5 ? uShorts : uTights;
+    if (uTwin > 0.5 && hmK < 0.5) { int tg = int(vTg + 0.5); float hh = max(uHeadH, 0.0001); vec3 dh = vO - uHeadC; float hu = dot(dh, uHeadU) / hh, hf = dot(dh, uHeadF) / hh;   /* dijital ikiz: forma, ayakkabı, saç */
+      if (tg == 0) base = uShirt; else if (tg >= 13) base = uTwShoe; else if (tg == 2 && (hu > 0.16 || (hu > -0.12 && hf < -0.22))) base = uTwHair; } }   // gerçekçi figür: kil ten, şort (geçişte ara renk yok)   // gerçekçi figür: kil ten, forma, şort, tayt
   if (uLight > 0.5 && uBallf < 0.5 && uClothf < 0.5 && uHM < 0.5) {   // açık renk: koyu giysi -> açık gri ten; beyaz logo -> turuncu; işaretçi/ayakkabı açık
     float lum = dot(base, vec3(0.299, 0.587, 0.114)); float sat = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
     vec3 suit = vec3(0.80, 0.78, 0.76) * (0.86 + min(lum, 0.3) * 0.6);
@@ -8486,7 +8488,7 @@ void main(){
     const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
     gl.useProgram(pr);
-    const U = {}; for (const k of ['uCP', 'uR', 'uU', 'uF', 'uFocal', 'uC', 'uWH', 'uState', 'uBall', 'uBallC', 'uTex', 'uL', 'uRed', 'uAmb', 'uBallCol', 'uFill', 'uLift', 'uLight', 'uPass', 'uGlass', 'uHasTex', 'uXray', 'uCPf', 'uBallf', 'uClothf', 'uHM', 'uHMcav', 'uClay', 'uTights', 'uShirt', 'uShorts', 'uLogo', 'uHeadC', 'uHeadU', 'uHeadF', 'uHeadH', 'uGhost', 'uGhostCol', 'uBallRot', 'uDepth', 'uGhSh']) U[k] = gl.getUniformLocation(pr, k);
+    const U = {}; for (const k of ['uCP', 'uR', 'uU', 'uF', 'uFocal', 'uC', 'uWH', 'uState', 'uBall', 'uBallC', 'uTex', 'uL', 'uRed', 'uAmb', 'uBallCol', 'uFill', 'uLift', 'uLight', 'uPass', 'uGlass', 'uHasTex', 'uXray', 'uCPf', 'uBallf', 'uClothf', 'uHM', 'uHMcav', 'uClay', 'uTights', 'uTwin', 'uTwShoe', 'uTwHair', 'uShirt', 'uShorts', 'uLogo', 'uHeadC', 'uHeadU', 'uHeadF', 'uHeadH', 'uGhost', 'uGhostCol', 'uBallRot', 'uDepth', 'uGhSh']) U[k] = gl.getUniformLocation(pr, k);
     const A = {}; for (const k of ['aPos', 'aNrm', 'aUV', 'aCol', 'aTag', 'aCloth']) A[k] = gl.getAttribLocation(pr, k);
     const buf = (data, usage) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, usage); return b; };
     const B = { pos: buf(new Float32Array(n * 3), gl.DYNAMIC_DRAW), nrm: buf(new Float32Array(n * 3), gl.DYNAMIC_DRAW), uv: buf(uv, gl.STATIC_DRAW), col: buf(col, gl.STATIC_DRAW), tag: buf(tagIx, gl.STATIC_DRAW), cl0: buf(new Float32Array(n * 4), gl.STATIC_DRAW),
@@ -8572,7 +8574,7 @@ function mkglDraw(g, cam, figs, opt, w, h, dpr) {
   const attr = (b, loc, size, type, norm) => { if (loc < 0) return; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, type, norm, 0, 0); };
   if (opt.xray) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
   const draws = [], gh = !!opt.ghostGl;
-  gl.uniform1f(U.uGhost, gh ? 1 : 0); gl.uniform1f(U.uGhSh, gh && opt.ghostShadow ? 1 : 0); gl.uniform1f(U.uDepth, 0); if (gh) { gl.uniform1f(U.uGlass, 0); gl.uniform1f(U.uXray, 0); gl.disable(gl.BLEND); }
+  gl.uniform1f(U.uGhost, gh ? 1 : 0); if (U.uTwin) gl.uniform1f(U.uTwin, 0); gl.uniform1f(U.uGhSh, gh && opt.ghostShadow ? 1 : 0); gl.uniform1f(U.uDepth, 0); if (gh) { gl.uniform1f(U.uGlass, 0); gl.uniform1f(U.uXray, 0); gl.disable(gl.BLEND); }
   for (const fig of figs) {
     { const J = fig.ev.sk.J, Rh = fig.ev.sk.F && fig.ev.sk.F.head, Hh = fig.ev.sk.d.H; const up = Rh ? vnorm(m3v(Rh, [0, 1, 0])) : [0, 1, 0], fw = Rh ? vnorm(m3v(Rh, [0, 0, 1])) : [0, 0, 1];
       gl.uniform3fv(U.uHeadC, vadd(J.head, vsc(up, 0.012 * Hh))); gl.uniform3fv(U.uHeadU, up); gl.uniform3fv(U.uHeadF, fw); gl.uniform1f(U.uHeadH, Hh);
@@ -8593,7 +8595,8 @@ function mkglDraw(g, cam, figs, opt, w, h, dpr) {
     const uniNew = false, uni = uni0 && !uniNew && !hmOn;
     let HB = null; const hmCols = () => { const sc = mkUniCol(APP.settings.uniShirt || 'mavi'), hc = mkUniCol(!APP.settings.uniShorts || APP.settings.uniShorts === 'ayni' ? (APP.settings.uniShirt || 'mavi') : APP.settings.uniShorts);
       gl.uniform3fv(U.uShirt, sc); gl.uniform3fv(U.uShorts, hc); gl.uniform3fv(U.uTights, [0.07, 0.07, 0.08]); gl.uniform3fv(U.uClay, light ? [0.74, 0.73, 0.71] : [0.80, 0.79, 0.77]);
-      if ((APP.settings.figTone || 'koyu') === 'koyu' && !opt.figColor) { gl.uniform3fv(U.uShirt, [0.19, 0.20, 0.23]); gl.uniform3fv(U.uShorts, [0.15, 0.16, 0.18]); gl.uniform3fv(U.uTights, [0.12, 0.12, 0.14]); gl.uniform3fv(U.uClay, [0.30, 0.32, 0.36]); } };   // tek koyu ton (ten/şort ayrımı yok)
+      if ((APP.settings.figTone || 'koyu') === 'koyu' && !opt.figColor) { gl.uniform3fv(U.uShirt, [0.19, 0.20, 0.23]); gl.uniform3fv(U.uShorts, [0.15, 0.16, 0.18]); gl.uniform3fv(U.uTights, [0.12, 0.12, 0.14]); gl.uniform3fv(U.uClay, [0.30, 0.32, 0.36]); }
+      const tw = !gh && typeof twinColors === 'function' ? twinColors() : null; if (tw && U.uTwin) { gl.uniform3fv(U.uShirt, tw.shirt); gl.uniform3fv(U.uShorts, tw.shorts); gl.uniform3fv(U.uClay, tw.skin); gl.uniform3fv(U.uTights, tw.shorts); gl.uniform3fv(U.uTwShoe, tw.shoe); gl.uniform3fv(U.uTwHair, tw.hair); gl.uniform1f(U.uTwin, 1); } };   // tek koyu ton (ten/şort ayrımı yok)
     if (hmOn) { const R = hmBuild(Pp, on, opt.hmPrm || hmParams()); HB = hmGL(gl); gl.bindBuffer(gl.ARRAY_BUFFER, HB.pos); gl.bufferData(gl.ARRAY_BUFFER, R.P, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, HB.nrm); gl.bufferData(gl.ARRAY_BUFFER, R.N, gl.DYNAMIC_DRAW); }
     else if (uniNew) { const R = hmUniOnMK(Pp, on); HB = hmGL(gl); gl.bindBuffer(gl.ARRAY_BUFFER, HB.upos); gl.bufferData(gl.ARRAY_BUFFER, R.P, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, HB.unrm); gl.bufferData(gl.ARRAY_BUFFER, R.N, gl.DYNAMIC_DRAW); }
     if (uni) { const cp = MKGL.cpos, cn = MKGL.cnrm, cV = MKGL.cV, off = MKGL.cOff; for (let i = 0; i < MKGL.nc; i++) { const g0 = cV[i] * 3, o3 = i * 3, l = Math.hypot(nrm[g0], nrm[g0 + 1], nrm[g0 + 2]) || 1, k = off[i] / l;
@@ -9097,7 +9100,7 @@ function filmFrame0(out, D, SC, t) {
   const cps = null;
   let trails = null; try { const trA = ctx.ball !== false ? ballTrack(FA, ctx) : null; const tA = trA ? trailFor(trA, tf, '255,255,255', false) : null; if (tA) { const an = s.ph != null && D.anchors[s.ph] ? D.anchors[s.ph].name : null; tA.label = an && (s.k === 'freeze' || s.k === 'bullet' || s.k === 'ramp') ? an : 'none'; tA.scale = 1; trails = [tA]; } } catch (e) { }
   if (s.k === 'split' && typeof docSplitScene === 'function') docSplitScene(sc, D, s, u); else if (s.k === 'vs' && typeof docVsScene === 'function') docVsScene(sc, D, s, u); else if (s.k === 'clip' && typeof docClipScene === 'function') docClipScene(sc, D, s, u); else if (s.k === 'photo' && typeof docPhotoScene === 'function') docPhotoScene(sc, D, s, u); else if (s.k === 'real' && typeof docRealScene === 'function') docRealScene(sc, D, s, u); else
-  renderScene(sc, cam, Object.assign({ figures: figs, dist: ctx.dist, rimX: ctx.rimX, court: APP.settings.court, modMus: new Set(), showCom: false, detail: 2, flights: fl ? [fl] : [], routes, checkpoints: cps, ghostBones: true, trails, paint: true }, D.doc && typeof docSceneOpt === 'function' ? docSceneOpt(D) : {}));
+  renderScene(sc, cam, Object.assign({ twinReal: true, figures: figs, dist: ctx.dist, rimX: ctx.rimX, court: APP.settings.court, modMus: new Set(), showCom: false, detail: 2, flights: fl ? [fl] : [], routes, checkpoints: cps, ghostBones: true, trails, paint: true }, D.doc && typeof docSceneOpt === 'function' ? docSceneOpt(D) : {}));
   // Matrix izi: dalış sırasında son pozların soluk yankıları
   if (s.echo != null) { const sg2 = sc.getContext('2d'); const fade = 1 - clamp(u / s.d, 0, 1) * 0.7;
     for (let e = 1; e <= 5; e++) { const evE = evalForm(FA, Math.max(0, s.echo - e * 45), ctx); sg2.save(); sg2.globalAlpha = 0.34 * fade * (1 - e / 6); drawSkeleton(sg2, cam, evE.sk, P, true, '245,243,235');
@@ -10554,7 +10557,7 @@ function exaCam(id, ev, W = 236, H = 196) {
 const EXA_PAL = { bg: '#e9ecf0', bg2: '#ffffff', grid: 'rgba(30,40,60,0.08)', grid2: 'rgba(30,40,60,0.16)', court: 'rgba(30,40,60,0.25)', ghost: '30,110,230' };
 function exaDraw(cv, id, t, camO) {
   const ev = exaEval(id, t); if (!ev) return; const cam = new Camera(camO || exaCam(id, ev)); const ps = APP._palOv; APP._palOv = EXA_PAL;
-  try { renderScene(cv, cam, { figures: [{ ev, style: 'solid' }], court: false, modMus: new Set(), detail: 2, dist: 4.2, rimX: 0, showCom: false }); } finally { APP._palOv = ps; }
+  try { renderScene(cv, cam, { twinReal: true, figures: [{ ev, style: 'solid' }], court: false, modMus: new Set(), detail: 2, dist: 4.2, rimX: 0, showCom: false }); } finally { APP._palOv = ps; }
 }
 /* rapor/PDF: başlangıç ve en uç poz görselleri */
 function exaSnaps(id, w = 260, h = 220) {
@@ -11492,7 +11495,7 @@ function ssmClipsOk(M) {
     ev: Array.isArray(c.ev) ? c.ev.filter(e => Array.isArray(e) && typeof e[0] === 'string' && isFinite(+e[1])).map(e => [e[0].slice(0, 30), +e[1]]) : [], side: c.side === 'L' ? 'L' : 'R' }));
 }
 async function ssMediaImport(ns, M) {
-  if (!ns || !M || typeof M !== 'object') return; const names = new Set(ns.cur.phases.map(q => q.name)); let nPh = 0, nCl = 0;
+  if (!ns || !M || typeof M !== 'object') return; try { if (M.twin && typeof twinSet === 'function') twinSet(APP.data.players.find(p => (p.sessions || []).includes(ns)) || player(), M.twin); } catch (e) { console.warn('ikiz', e); } const names = new Set(ns.cur.phases.map(q => q.name)); let nPh = 0, nCl = 0;
   const ok = x => x && typeof x.name === 'string' && names.has(x.name) && typeof x.src === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(x.src);
   const raw = (Array.isArray(M.phases) ? M.phases : []).filter(ok).slice(0, 12).map(x => ({ name: x.name, vt: isFinite(+x.vt) ? +x.vt : 0, src: x.src, w: +x.w || 0, h: +x.h || 0, inReport: true, from: 'skillset', ok: !!x.ok }));
   const du = s => typeof s === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(s);
@@ -12610,6 +12613,95 @@ async function openPhotoDoc() {
     await download(name, blob);   /* 3B belgeselle aynı kaydetme yolu (Claude'un kaydetme penceresi, olmazsa tarayıcı indirmesi) */
     try { if (navigator.canShare && navigator.canShare({ files: [new File([blob], name, { type: blob.type })] })) document.getElementById('ozShare').style.display = ''; } catch (e) { } };
 }
+/* 30 fps uyarısı: bırakış ve bilek/parmak değerleri iki kare arasından tahmin */
+function lowFpsNote(s) { const v = s && s.ssVideo; if (!v || !v.fps) return ''; const real = v.fps * (v.factor || 1); return real > 0 && real <= 35 ? `<p class="note" style="border-left:3px solid #e0a800;padding-left:8px">⚠ Video ${Math.round(real)} fps: bırakış anı ve bilek/parmak değerleri iki kare arasından tahmin edilir (±${Math.round(500 / real)} ms). Bu ölçümler için yavaş çekim (120/240 fps) önerilir.</p>` : ''; }
+if (typeof realIssueCards === 'function') { const _ricF = realIssueCards; realIssueCards = function (s, list, opt = {}) { const h = _ricF(s, list, opt); const n = lowFpsNote(s); return h && n ? h.replace(/(<h2>[^<]*<\/h2>)/, '$1' + n) : h; }; }
+
+/* ===== Tam yedek (.ppz): sporcular + oturumlar + fotoğraflar + video kareleri + klipler, tek dosya =====
+   Biçim: "PPZ1\n<json bayt uzunluğu>\n<json><blob 0><blob 1>…" — dosyalar base64'e çevrilmez (telefon belleği için). */
+const PPZ_DBS = [['ppfa_frames', 1, ['f']], ['ppfa_voice', 1, ['v']]];
+function ppzOpen(name, ver, stores) { return new Promise((res, rej) => { try { const r = indexedDB.open(name, ver); r.onupgradeneeded = () => { for (const s of stores) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); }
+function ppzAll(db, st) { return new Promise(res => { const out = []; try { const q = db.transaction(st).objectStore(st).openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return res(out); out.push([c.key, c.value]); c.continue(); }; q.onerror = () => res(out); } catch (e) { res(out); } }); }
+/* yapılandırılmış değeri JSON'a: Blob ve ikili diziler ayrı parçaya */
+function ppzPack(v, blobs) {
+  if (v == null || typeof v !== 'object') return v;
+  if (v instanceof Blob) { blobs.push(v); return { __pz: 'blob', i: blobs.length - 1, t: v.type }; }
+  if (v instanceof ArrayBuffer) { blobs.push(new Blob([v])); return { __pz: 'ab', i: blobs.length - 1 }; }
+  if (ArrayBuffer.isView(v)) { blobs.push(new Blob([new Uint8Array(v.buffer, v.byteOffset, v.byteLength)])); return { __pz: 'ta', c: v.constructor.name, i: blobs.length - 1 }; }
+  if (typeof ImageBitmap !== 'undefined' && v instanceof ImageBitmap) return null;
+  if (Array.isArray(v)) return v.map(x => ppzPack(x, blobs));
+  const o = {}; for (const k of Object.keys(v)) o[k] = ppzPack(v[k], blobs); return o;
+}
+async function ppzUnpack(v, get) {
+  if (v == null || typeof v !== 'object') return v;
+  if (v.__pz) { const b = get(v.i); if (v.__pz === 'blob') return b.type || !v.t ? b : new Blob([b], { type: v.t }); const ab = await b.arrayBuffer(); if (v.__pz === 'ab') return ab; const C = globalThis[v.c] || Uint8Array; return new C(ab); }
+  if (Array.isArray(v)) { const a = []; for (const x of v) a.push(await ppzUnpack(x, get)); return a; }
+  const o = {}; for (const k of Object.keys(v)) o[k] = await ppzUnpack(v[k], get); return o;
+}
+async function ppzExport(onlyPid) {
+  const players = onlyPid ? APP.data.players.filter(p => p.id === onlyPid) : APP.data.players; if (!players.length) return;
+  const ids = new Set(); for (const p of players) { ids.add(p.id); for (const s of p.sessions || []) ids.add(s.id); }
+  const keep = k => !onlyPid || [...ids].some(id => String(k).includes(id));
+  toast('Tam yedek hazırlanıyor…'); const blobs = [], dbs = [];
+  for (const [name, ver, stores] of PPZ_DBS) { let db; try { db = await ppzOpen(name, ver, stores); } catch (e) { continue; } const ss = [];
+    for (const st of stores) { const recs = (await ppzAll(db, st)).filter(([k]) => keep(k)).map(([k, v]) => [k, ppzPack(v, blobs)]); ss.push({ name: st, recs }); } dbs.push({ name, ver, stores: ss }); }
+  const ls = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^(ss|SS|pp|PP)/.test(k)) ls[k] = localStorage.getItem(k); } } catch (e) { }
+  const head = { app: 'personalist-pro-fa', v: 2, kind: onlyPid ? 'player' : 'all', date: new Date().toISOString(), players, templates: onlyPid ? [] : APP.data.templates, dbs, ls, blobs: blobs.map(b => b.size) };
+  const js = new TextEncoder().encode(JSON.stringify(head)); const file = new Blob(['PPZ1\n' + js.length + '\n', js, ...blobs], { type: 'application/octet-stream' });
+  const nm = onlyPid ? (players[0].name || 'sporcu').replace(/\s+/g, '_') : 'tum_program'; const mb = Math.round(file.size / 1e5) / 10;
+  await download(`personalist_${nm}_${new Date().toISOString().slice(0, 10)}.ppz`, file); toast(`Tam yedek hazır · ${mb} MB`);
+}
+async function ppzImport(f) {
+  const h = await f.slice(0, 32).text(); const m = /^PPZ1\n(\d+)\n/.exec(h); if (!m) throw new Error('biçim');
+  const off = m[0].length, len = +m[1]; const head = JSON.parse(await f.slice(off, off + len).text()); if (!head.players) throw new Error('içerik');
+  const starts = []; let p = off + len; for (const sz of head.blobs) { starts.push(p); p += sz; } const get = i => f.slice(starts[i], starts[i] + head.blobs[i]);
+  toast('Tam yedek yükleniyor…');
+  for (const d of head.dbs || []) { let db; try { db = await ppzOpen(d.name, d.ver, d.stores.map(s => s.name)); } catch (e) { continue; }
+    for (const st of d.stores) for (const [k, v] of st.recs) { const val = await ppzUnpack(v, get); await new Promise(res => { try { const t = db.transaction(st.name, 'readwrite'); t.objectStore(st.name).put(val, k); t.oncomplete = res; t.onerror = res; } catch (e) { res(); } }); }
+    try { db.close(); } catch (e) { } }
+  try { for (const [k, v] of Object.entries(head.ls || {})) if (!localStorage.getItem(k) || head.kind === 'all') localStorage.setItem(k, v); } catch (e) { }
+  /* sporcular: aynı kimlik varsa yenisiyle değişir, yoksa eklenir */
+  for (const pl of head.players) { const i = APP.data.players.findIndex(x => x.id === pl.id); if (i >= 0) APP.data.players[i] = pl; else APP.data.players.push(pl); Store.touch('player', pl); }
+  if (head.kind === 'all' && head.templates && head.templates.length) { APP.data.templates = head.templates; for (const t of APP.data.templates) Store.touch('template', t); }
+  migrate(); try { if (typeof FR !== 'undefined') FR.cache = {}; } catch (e) { }
+  APP.cur.pid = head.players[0].id; const pp = player(); selectSession(pp.sessions[pp.sessions.length - 1].id); closeModal();
+  toast(`Tam yedek yüklendi · ${head.players.length} sporcu, fotoğraf ve videolarla`);
+}
+/* Kayıt kartına düğmeler + geri yüklemede .ppz tanıma */
+document.addEventListener('click', e => { const b = e.target.closest('[data-ppz]'); if (!b) return; const k = b.dataset.ppz;
+  if (k === 'all') ppzExport(null).catch(er => toast('Yedek alınamadı: ' + er.message)); else if (k === 'one') ppzExport(APP.cur.pid).catch(er => toast('Yedek alınamadı: ' + er.message));
+  else if (k === 'in') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.ppz,application/octet-stream'; inp.onchange = () => { const f = inp.files && inp.files[0]; if (f) ppzImport(f).catch(er => toast('Bu dosya geçerli bir tam yedek değil.')); }; inp.click(); } });
+if (typeof openModal === 'function') { const _omP = openModal; openModal = function (title, body, foot) { if (typeof body === 'string' && body.includes('data-act="backup"') && !body.includes('data-ppz')) body = body.replace('<button class="btn sm" data-act="backup">', `<button class="btn sm pri" data-ppz="all">⬇ Tam yedek (.ppz)</button><button class="btn sm" data-ppz="one">⬇ Bu sporcu (.ppz)</button><button class="btn sm" data-ppz="in">⬆ Tam yedeği yükle</button><br><span class="note">Tam yedek fotoğrafları, video karelerini ve klipleri de taşır; başka cihazda "Tam yedeği yükle" ile açılır.</span><br><button class="btn sm" data-act="backup">`); return _omP.call(this, title, body, foot); }; }
+
+/* ===== Dijital ikiz (Yol 1): sporcunun duruş fotoğraflarından gelen görünüş, mevcut ve ideal figürde =====
+   Ölçüler (boy, kilo, uzuv, genişlikler) zaten profilden figüre işleniyor; ikiz bunlara görünüşü ekler:
+   ten, forma, şort, ayakkabı, saç rengi. "Gerçekçi" = renkli dolu figür, "Dış hat" = sporcunun hatları + iskelet. */
+var TWIN_REAL = false;
+if (APP.settings.twin == null) APP.settings.twin = 'oto';
+const twC = v => Array.isArray(v) && v.length === 3 && v.every(x => isFinite(+x)) ? v.map(x => clamp(Math.round(+x), 0, 255)) : null;
+function twinSet(p, t) {
+  if (!p || !t) return; const o = { v: 1, from: String(t.from || 'front').slice(0, 8), date: new Date().toISOString().slice(0, 10) }; let n = 0;
+  for (const k of ['skin', 'shirt', 'shorts', 'shoe', 'hair']) { const c = twC(t[k]); if (c) { o[k] = c; n++; } }
+  if (n >= 3) { p.twin = o; try { Store.touch('player', p); persist(); } catch (e) { } toast('Dijital ikiz kuruldu: figür sporcunun ten, forma ve ayakkabı renklerini kullanıyor.', 4200); }
+}
+function twinOf(p) { const pl = p || (typeof player === 'function' && player()); return pl && pl.twin && pl.twin.skin ? pl.twin : null; }
+function twinLook(opt) {
+  const m = APP.settings.twin || 'oto', base = APP.settings.figLook || 'hat'; if (!twinOf() || m === 'kapali') return base;
+  if (m === 'gercekci') return 'dolu'; if (m === 'hat') return 'hat'; return opt && opt.twinReal ? 'dolu' : base;
+}
+/* GL için 0..1 renkler; ışık farkı: çok koyu/açık ölçümler makul aralığa çekilir (fotoğraf gölgesi figür gölgesiyle ikiye katlanmasın) */
+function twinColors() {
+  if (!TWIN_REAL) return null; const t = twinOf(); if (!t) return null;
+  const f = (c, d, lo = 0.05, hi = 0.92) => { const v = (c || d).map(x => x / 255); const l = 0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]; const k = l < lo ? lo / Math.max(l, 0.01) : l > hi ? hi / l : 1; return v.map(x => clamp(x * k * 1.08, 0, 1)); };
+  const skin = f(t.skin, [196, 150, 120], 0.22, 0.85), shirt = f(t.shirt, [40, 70, 140]);
+  return { skin, shirt, shorts: f(t.shorts, t.shirt || [30, 30, 36]), shoe: f(t.shoe, [235, 235, 235]), hair: f(t.hair, [40, 30, 25], 0.03, 0.7) };
+}
+function twinNote() {
+  const t = twinOf(); if (!t) return 'İkiz, SkillSet\'te önden/yandan/arkadan duruş fotoğrafı çekilip koda aktarıldığında kendiliğinden kurulur.';
+  const sw = c => c ? `<span style="display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin:0 3px;background:rgb(${c.join(',')})"></span>` : '';
+  return `İkiz hazır (${t.date || ''}): ten${sw(t.skin)} forma${sw(t.shirt)} şort${sw(t.shorts)} ayakkabı${sw(t.shoe)} saç${sw(t.hair)}. İdeal figür de aynı bedenle çizilir. <button class="btn sm" data-twin-del>İkizi sil</button>`;
+}
+document.addEventListener('click', e => { if (!e.target.closest('[data-twin-del]')) return; const p = player(); if (p && p.twin) { delete p.twin; Store.touch('player', p); persist(); bump(); toast('Dijital ikiz silindi.'); } });
 
 
 /* ===== SkillSet (giriş): aynı programın içinde, kendi kapsamında ===== */
@@ -14543,12 +14635,12 @@ function liveOpen(k) {
   const mode = posture && st.media !== 'video' ? 'photo' : 'video';
   Object.assign(LIVE, { on: true, k, role, mode, facing: LIVE.facing || 'environment', auto: LIVE.auto ?? true, hist: [], ready0: 0, rec: null, raf: 0, lastT: -1, lum: 255, fc: 0, cd: 0 });
   const o = document.createElement('div'); o.id = 'liveOv'; o.innerHTML = `
-  <div class="lvTop"><b>${esc(L(st.t[0], st.t[1]))}</b><span id="lvInfo">${L('Kamera açılıyor…', 'Opening camera…')}</span><span style="flex:1"></span>
+  <div class="lvTop"><b>${esc(L(st.t[0], st.t[1]).replace(/,? ?yavaş çekim|,? ?slow motion/i, mode === 'video' ? ' · canlı' : ''))}</b><span id="lvInfo">${L('Kamera açılıyor…', 'Opening camera…')}</span><span style="flex:1"></span>
    <button id="lvFlip" title="${L('Kamerayı çevir', 'Flip camera')}">🔄</button><button id="lvX">✕</button></div>
   <div class="lvStage"><video id="lvV" playsinline muted autoplay></video><canvas id="lvC"></canvas><div id="lvMsg"></div><div id="lvCd"></div></div>
   <div class="lvBot">${mode === 'photo'
     ? `<label class="lvAuto"><input type="checkbox" id="lvAuto" ${LIVE.auto ? 'checked' : ''}> ${L('Hazır olunca otomatik çek', 'Auto capture when ready')}</label><button id="lvShot" class="lvBig">📷</button><span class="lvHint">${L('Kulak–omuz–kalça–ayak bileği çizgisi ve omuz/kalça yatayı canlı gösterilir.', 'Ear–shoulder–hip–ankle line and shoulder/hip levels are shown live.')}</span>`
-    : `<span id="lvTime" class="lvHint">00.0 sn</span><button id="lvRec" class="lvBig lvRecB">●</button><span class="lvHint">${L('Baştan ayağa kadrajda kal; önce 2 sn dur, sonra şut. Bitince ■.', 'Stay head-to-toe in frame; stand 2 s, then shoot. Press ■ to finish.')}</span>`}</div>`;
+    : `<label class="lvAuto"><input type="checkbox" id="lvSave" ${LIVE.saveVid !== false ? 'checked' : ''}> ${L('Videoyu dosya olarak da kaydet', 'Also save the video file')}</label><span id="lvTime" class="lvHint">00.0 sn</span><button id="lvRec" class="lvBig lvRecB">●</button><span class="lvHint">${L('Baştan ayağa kadrajda kal; önce 2 sn dur, sonra şut. Bitince ■.', 'Stay head-to-toe in frame; stand 2 s, then shoot. Press ■ to finish.')}</span>`}</div>`;
   document.body.appendChild(o);
   if (!document.getElementById('lvCss')) { const s = document.createElement('style'); s.id = 'lvCss'; s.textContent = `#liveOv{position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;color:#fff;font-family:Barlow,Arial,sans-serif}
 #liveOv .lvTop{display:flex;gap:10px;align-items:center;padding:8px 12px;background:#0b0f14}#liveOv .lvTop span{color:#9aa6b5;font-size:13px}
@@ -14562,7 +14654,7 @@ function liveOpen(k) {
   o.querySelector('#lvX').onclick = () => liveClose();
   o.querySelector('#lvFlip').onclick = () => { if (LIVE.rec) return; LIVE.facing = LIVE.facing === 'environment' ? 'user' : 'environment'; liveCam(); };
   if (mode === 'photo') { o.querySelector('#lvAuto').onchange = e => { LIVE.auto = e.target.checked; }; o.querySelector('#lvShot').onclick = () => liveShoot(); }
-  else o.querySelector('#lvRec').onclick = () => LIVE.rec ? liveStop() : liveRec();
+  else { o.querySelector('#lvRec').onclick = () => LIVE.rec ? liveStop() : liveRec(); o.querySelector('#lvSave').onchange = e => { LIVE.saveVid = e.target.checked; }; }
   liveCam();
 }
 async function liveCam() {
@@ -14573,7 +14665,11 @@ async function liveCam() {
     info.textContent = ''; document.getElementById('lvMsg').innerHTML = L('Kamera açılamadı.', 'Could not open the camera.') + `<br><small style="font-weight:400">${L('İzin verilmedi ya da bu görünümde kamera kapalı. Programı sahinkundakci-alt.github.io/Personalist adresinden aç.', 'Permission denied or camera blocked here. Open the program from its own address.')}</small>`; document.getElementById('lvMsg').style.whiteSpace = 'normal'; return;
   }
   const v = document.getElementById('lvV'); v.srcObject = LIVE.stream; try { await v.play(); } catch (e) { }
-  const s = LIVE.stream.getVideoTracks()[0].getSettings(); LIVE.fps = s.frameRate || 30;
+  const tr = LIVE.stream.getVideoTracks()[0]; let s = tr.getSettings();
+  if (LIVE.mode === 'video' && (s.frameRate || 30) < 50 && tr.applyConstraints) {   /* 1080p'de 60 yoksa 720p'de 60 dene */
+    try { await tr.applyConstraints({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60, min: 50 } }); const s2 = tr.getSettings(); if ((s2.frameRate || 0) >= 50) s = s2; else { await tr.applyConstraints({ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } }); s = tr.getSettings(); } }
+    catch (e) { try { await tr.applyConstraints({ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } }); } catch (e2) { } s = tr.getSettings(); } }
+  LIVE.fps = s.frameRate || 30;
   info.textContent = `${s.width || v.videoWidth}×${s.height || v.videoHeight} · ${Math.round(LIVE.fps)} fps · ${L('iskelet yükleniyor…', 'loading skeleton…')}`;
   try { await liveLM(); } catch (e) { info.textContent = L('İskelet modeli açılamadı: ', 'Skeleton model failed: ') + e.message; return; }
   info.textContent = `${s.width || v.videoWidth}×${s.height || v.videoHeight} · ${Math.round(LIVE.fps)} fps`;
@@ -14648,6 +14744,7 @@ function liveRec() {
   const rec = new MediaRecorder(LIVE.stream, mt ? { mimeType: mt, videoBitsPerSecond: 12e6 } : { videoBitsPerSecond: 12e6 }); const parts = [];
   rec.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
   rec.onstop = () => { const type = (rec.mimeType || mt || 'video/webm').split(';')[0]; const blob = new Blob(parts, { type }); const k = LIVE.k; const f = new File([blob], `canli_${k}_${Date.now()}.${/mp4/.test(type) ? 'mp4' : 'webm'}`, { type });
+    if (LIVE.saveVid !== false && typeof download === 'function') { try { download(f.name, blob); } catch (e) { } }   // orijinal video cihaza da kaydedilir
     SS._fps = SS._fps || {}; SS._fps[k] = 'n'; if (SS.media[k]) SS.media[k].fpsMode = 'n';   // gerçek zamanlı kayıt (yavaş çekim değil)
     liveClose(); loadMedia(k, f); };
   rec.start(250); LIVE.rec = { r: rec, t0: performance.now() }; const b = document.getElementById('lvRec'); b.textContent = '■'; b.classList.add('on'); document.getElementById('lvFlip').disabled = true;
@@ -14658,8 +14755,42 @@ function liveClose() {
   LIVE.on = false; cancelAnimationFrame(LIVE.raf); if (LIVE.stream) LIVE.stream.getTracks().forEach(t => t.stop()); LIVE.stream = null; const o = document.getElementById('liveOv'); if (o) o.remove();
 }
 
+/* ===== Dijital ikiz (Yol 1): duruş fotoğraflarından sporcunun görünüşü =====
+   Önden (yoksa yandan / arkadan) duruş fotoğrafında iskelet noktalarına göre küçük alanlardan renk alınır:
+   ten (yanaklar), forma (gövde), şort (uyluk üstü), ayakkabı, saç (baş tepesi). Ortanca renk kullanılır; ışık farkı dengelenir. */
+function twPatch(g, W, H, x, y, r) {
+  r = Math.max(2, Math.round(r)); const x0 = Math.round(x - r), y0 = Math.round(y - r), s = 2 * r + 1;
+  if (x0 < 0 || y0 < 0 || x0 + s > W || y0 + s > H) return null; const d = g.getImageData(x0, y0, s, s).data, R = [], G = [], B = [];
+  for (let i = 0; i < d.length; i += 4) { R.push(d[i]); G.push(d[i + 1]); B.push(d[i + 2]); }
+  const med = a => a.sort((p, q) => p - q)[a.length >> 1]; return [med(R), med(G), med(B)];
+}
+function twMed(list) { const ok = list.filter(Boolean); if (!ok.length) return null; const o = [0, 1, 2].map(c => ok.map(v => v[c]).sort((p, q) => p - q)[ok.length >> 1]); return o.map(v => Math.round(v)); }
+function twinFromImage(cv, Ls, w, h) {
+  const g = cv.getContext('2d', { willReadFrequently: true }), W = cv.width, H = cv.height, sx = W / (w || W), sy = H / (h || H);
+  const P = k => { const q = lmGet(Ls, k); return [q[0] * W, q[1] * H]; }, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const sh = mid(P('shR'), P('shL')), hp = mid(P('hipR'), P('hipL')), tr = dist(sh, hp); if (!(tr > 20)) return null;
+  const pt = (q, r) => twPatch(g, W, H, q[0], q[1], r), u = tr * 0.035, nose = P('nose'), ear = mid(P('earR'), P('earL'));
+  const shirt = twMed([pt(lerp(sh, hp, 0.35), u * 1.6), pt(lerp(sh, hp, 0.55), u * 1.6), pt(lerp(P('shR'), P('hipR'), 0.4), u), pt(lerp(P('shL'), P('hipL'), 0.4), u)]);
+  const shorts = twMed([pt(lerp(P('hipR'), P('knR'), 0.5), u), pt(lerp(P('hipL'), P('knL'), 0.5), u), pt(lerp(P('hipR'), P('knR'), 0.62), u * 0.8), pt(lerp(P('hipL'), P('knL'), 0.62), u * 0.8)]);
+  const skin = twMed([pt(lerp(nose, P('earR'), 0.4), u * 0.7), pt(lerp(nose, P('earL'), 0.4), u * 0.7), pt(lerp(nose, sh, 0.18), u * 0.6), pt(lerp(P('elR'), P('wrR'), 0.55), u * 0.5), pt(lerp(P('elL'), P('wrL'), 0.55), u * 0.5)]);
+  const shoe = twMed([pt(lerp(P('heelR'), P('toeR'), 0.45), u * 0.6), pt(lerp(P('heelL'), P('toeL'), 0.45), u * 0.6)]);
+  const up = [ear[0] - sh[0], ear[1] - sh[1]], ul = Math.hypot(up[0], up[1]) || 1, hd = dist(nose, sh);
+  const hair = twMed([pt([ear[0] + up[0] / ul * hd * 0.45, ear[1] + up[1] / ul * hd * 0.45], u * 0.6), pt([ear[0] + up[0] / ul * hd * 0.32, ear[1] + up[1] / ul * hd * 0.32], u * 0.5)]);
+  return { skin, shirt, shorts, shoe, hair };
+}
+async function twinSample() {
+  const order = ['front', 'side', 'back'], got = {};
+  for (const role of order) for (const k of Object.keys(SS.media)) { const m = SS.media[k]; if (!STEPS[k] || STEPS[k].role !== role || !m || !m.res || !m.res.a || got[role]) continue;
+    try { const c = await postStill(m); const t = twinFromImage(c, m.res.a.Ls, m.w, m.h); if (t) got[role] = t; } catch (e) { console.warn('ikiz', e); } }
+  const src = got.front || got.side || got.back; if (!src) return null; const o = { v: 1, from: got.front ? 'front' : got.side ? 'side' : 'back' };
+  for (const key of ['skin', 'shirt', 'shorts', 'shoe']) o[key] = (got.front && got.front[key]) || (got.side && got.side[key]) || (got.back && got.back[key]) || null;
+  o.hair = (got.back && got.back.hair) || (got.front && got.front.hair) || (got.side && got.side.hair) || null;   /* saç: arkadan en güvenilir */
+  return o;
+}
+if (typeof mediaForCode === 'function') { const _mfcT = mediaForCode; mediaForCode = async function (m) { const x = await _mfcT(m); try { const t = await twinSample(); if (t && x) x.twin = t; } catch (e) { console.warn(e); } return x; }; }
+
   ['click', 'input', 'change', 'keydown', 'keyup', 'pointerdown'].forEach(t => ROOT.addEventListener(t, e => e.stopPropagation()));
-  const api = { SS, started: false, start() { ssLoad(); render(); api.started = true; }, render() { render(); }, usePlayer(pid) { if (typeof SS_API !== 'undefined') SS_API.usePlayer(pid); } };
+  const api = { SS, started: false, start() { ssLoad(); render(); api.started = true; }, render() { render(); }, usePlayer(pid) { if (typeof SS_API !== 'undefined') SS_API.usePlayer(pid); }, loadMedia: (k, f) => loadMedia(k, f), twinSample: () => twinSample() };
   return api;
 })();
 </script>
