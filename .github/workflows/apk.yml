@@ -2,7 +2,7 @@ name: Android APK
 on:
   push:
     branches: [main]
-    paths: ['index.html', 'mp/**', 'android-res/**', 'capacitor.config.json', 'splash_icon.png', '.github/workflows/apk.yml']
+    paths: ['index.html', 'version.json', 'mp/**', 'android-res/**', 'capacitor.config.json', 'splash_icon.png', '.github/workflows/apk.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -73,4 +73,5 @@ jobs:
         run: |
           cp app/android/out.apk Personalist-PRO.apk
           ls -la Personalist-PRO.apk
-          gh release create "apk-${{ github.run_number }}" Personalist-PRO.apk --title "Personalist PRO · Android #${{ github.run_number }}" --notes "Otomatik derleme. Tablette indirip yukleyin." --latest
+          VER=$(python3 -c "import json;print(json.load(open('version.json'))['v'])"); NOTES=$(python3 -c "import json;print(json.load(open('version.json')).get('notes',''))")
+          gh release create "apk-${{ github.run_number }}" Personalist-PRO.apk --title "Personalist PRO v$VER · Android #${{ github.run_number }}" --notes "$NOTES" --latest

@@ -1721,6 +1721,7 @@ function evalForm(form, t, ctx, mod) {
       pose[k] = clamp(v, lo - pad, hi + pad);
     }
   }
+  if (typeof motionShape === 'function') motionShape(form, tc, pose, ctx);
   fillPose(pose, ctx.posture, ctx.dims);
   if (typeof idealBalDelta === 'function') { const dl = idealBalDelta(form, ctx, phaseIdx, frac, onKey); if (dl) { pose.pelvZ = (pose.pelvZ || 0) + dl[0]; pose.pelvX = (pose.pelvX || 0) + dl[1]; pose.pelvDrop = (pose.pelvDrop || 0) + dl[2]; pose.trunkFlex = (pose.trunkFlex || 0) + dl[3]; } }   // ideal: denge iki ayak ortasında, hafif ön ayakta
   if (mod) mod(pose);   // dışarıdan poz değişikliği (video: hatalı bölgenin doğru hâline dönüşü)
@@ -2514,7 +2515,7 @@ function renderScene(canvas, cam, opt) { try { TWIN_REAL = typeof twinLook === '
   const ghShadow = ghWant && !opt.transparent && !opt.ghostGlassForce && (APP.settings.idealLook || 'golge') === 'golge';   // 3B izleme: ideal koyu gölge (opaklık düşük); fotoğraf üstünde cam kalır
   const merge = ghWant && !ghShadow && glFigs.length && glFigs.length === solid.length && !opt.xray;
   /* dış hat + iskelet görünümü (3B izleme): sporcu beyaz, ideal yeşil; kas ve gövde gölgesi yok, iskelet uzuvları ayırır */
-  const lineMode = !opt.transparent && !opt.xray && !opt.noOutline && !opt.focusSegs && (typeof twinLook === 'function' ? twinLook(opt) : (APP.settings.figLook || 'hat')) === 'hat' && glFigs.length && typeof figOutline === 'function';
+  const lineMode = !opt.transparent && !opt.xray && !opt.noOutline && !opt.handMode && (typeof twinLook === 'function' ? twinLook(opt) : (APP.settings.figLook || 'hat')) === 'hat' && glFigs.length && typeof figOutline === 'function';
   if (lineMode) { const okS = figOutline(g, cam, glFigs, opt, w, h, dpr, { line: 'rgba(255,255,255,.95)', fill: 'rgba(255,255,255,.08)', bone: 'rgba(255,255,255,.95)', dash: false }); const okG = ghWant ? figOutline(g, cam, ghostFigs, opt, w, h, dpr, { line: 'rgba(150,245,190,.95)', fill: 'rgba(110,235,160,.06)', bone: 'rgba(60,207,122,1)', dash: true }) : true;
     var lineDone = okS && okG; }
   let glUsed = lineDone ? true : glFigs.length ? mkglDraw(g, cam, glFigs, merge ? Object.assign({}, opt, { noComposite: true }) : opt, w, h, dpr) : false;
@@ -3149,8 +3150,8 @@ function frame(now) {
   const dt = Math.min(64, now - lastFrame); lastFrame = now;
   if (APP.view.playing) {
     const ctx = getCtx(); const v = APP.view;
-    v.tA += dt * v.speed;
-    if (v.playLock) v.tB = mapTime(v.tA, session().cur, session().ideal, v.sync, ctx) + v.ofs; else v.tB += dt * v.speed;
+    v.tA += dt * v.speed * (typeof slowFactor === 'function' ? slowFactor(v.tA) : 1);
+    if (v.playLock) v.tB = mapTime(v.tA, session().cur, session().ideal, v.sync, ctx) + v.ofs; else v.tB += dt * v.speed * (typeof slowFactor === 'function' ? slowFactor(v.tA) : 1);
     const end = Math.max(ctx.durA, v.playLock ? 0 : ctx.durB) + 350;
     if (v.tA > end) { v.tA = 0; v.tB = v.playLock ? mapTime(0, session().cur, session().ideal, v.sync, ctx) + v.ofs : 0; }
     APP.dirty = true;
@@ -6031,10 +6032,10 @@ function drawGrip() {
   if (!GS.open) return; if (GS.view === 'map') { hmDraw(); return; } const F = editForm(), ctx = getCtx(); const ev = gripEval(F, GS.i, ctx); if (!ev) return; GS._ev = ev;
   const S = ctx.shootSide, G = S === 'R' ? 'L' : 'R'; GS.zoom = GS.zoom || { A: 1, B: 1 };
   const fidx = GS.fing === 'T' ? 4 : FINGERS.findIndex(f => f[0] === GS.fing);
-  const opt = (cam, X) => ({ figures: [{ ev, style: 'solid' }], dist: ctx.dist, rimX: ctx.rimX, court: false, focusHide: true, noMarkers: true, shadow: false, modMus: new Set(['fore' + X]), focusSegs: new Set(['hand' + X, 'fa' + X]), selFinger: fidx >= 0 && gSide() === X ? { S: X, i: fidx } : null });
+  const opt = (cam, X) => ({ handMode: true, figures: [{ ev, style: 'solid' }], dist: ctx.dist, rimX: ctx.rimX, court: false, focusHide: true, noMarkers: true, shadow: false, modMus: new Set(['fore' + X]), focusSegs: new Set(['hand' + X, 'fa' + X]), selFinger: fidx >= 0 && gSide() === X ? { S: X, i: fidx } : null });
   if (GS.view === '3d') {
     const cv = $('#gsCv'); sizeCanvas(cv); const c = ev.ball || ev.sk.J['palm' + S]; GS.cam.target = vlerp(c, vlerp(ev.sk.J['palm' + S], ev.sk.J['palm' + G], 0.5), 0.35);
-    renderScene(cv, GS.cam, { ...opt(GS.cam, gSide()), focusSegs: new Set(['handR', 'handL', 'faR', 'faL']) }); GS.cams = { F: GS.cam }; drawContactsOn(cv, GS.cam, null); drawPalmHandles(cv, GS.cam, ev);
+    renderScene(cv, GS.cam, { ...opt(GS.cam, gSide()), handMode: true, focusSegs: new Set(['handR', 'handL', 'faR', 'faL']) }); GS.cams = { F: GS.cam }; drawContactsOn(cv, GS.cam, null); drawPalmHandles(cv, GS.cam, ev);
   } else {
     const cA = paneCam(ev, S, GS.zoom.A), cB = paneCam(ev, G, GS.zoom.B); GS.cams = { A: cA, B: cB };
     const a = $('#gsCvA'), b = $('#gsCvB'); sizeCanvas(a); sizeCanvas(b);
@@ -13155,6 +13156,69 @@ function stopCardHTML(s, level) {
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-stopref]'); if (!b) return; const s = session(), A = stopAnalyze(s); if (!A || !A.moving) return; APP.data.stopRefs = APP.data.stopRefs || {}; APP.data.stopRefs[b.dataset.stopref] = { gap: A.gap, vTko: A.vTko, heelFirst: A.heelFirst, from: s.id, t: Date.now() }; try { persist(); } catch (e2) { } toast('Stop referansı kaydedildi; bundan sonraki stoplar buna göre değerlendirilir.'); });
 if (typeof realIssueCards === 'function') { const _ricSt = realIssueCards; realIssueCards = function (s, list, opt = {}) { const h = _ricSt(s, list, opt); let c = ''; try { c = stopCardHTML(s, opt.level); } catch (e) { console.warn('stop kartı', e); } return c ? (h || '<h2>Sapmalar · gerçek görüntü ve referans</h2>') + c : h; }; }
+
+/* ===== Hareketin gerçekçiliği: yerçekimli sıçrama, kalkış zinciri, havada ayak, iniş sönümü, bırakış sonrası bilek kapanması =====
+   Anahtar pozlar aynı kalır; aradaki hareket fiziğe göre şekillenir. Ölçülen değerler (yükseklik, kayma) korunur. */
+const JINFO = new WeakMap();
+function jumpInfo(form, ctx) {
+  const key = JSON.stringify(form.phases.map(p => [p.dt, p.pose.jump || 0, p.pose.posZ || 0, p.pose.posX || 0, p.release ? 1 : 0])), c = JINFO.get(form); if (c && c.key === key) return c.v;
+  const times = phaseTimes(form), n = form.phases.length, end = times[n - 1]; let v = null;
+  const raw = t => { let i = 0; while (i < n - 1 && times[i + 1] <= t) i++; if (i >= n - 1) return form.phases[n - 1].pose; const f = (t - times[i]) / Math.max(1, times[i + 1] - times[i]), A = form.phases[Math.max(0, i - 1)].pose, B = form.phases[i].pose, C = form.phases[i + 1].pose, D = form.phases[Math.min(n - 1, i + 2)].pose;
+    const g = k => clamp(catmull(A[k] ?? B[k] ?? 0, B[k] ?? 0, C[k] ?? B[k] ?? 0, D[k] ?? C[k] ?? 0, f), Math.min(B[k] ?? 0, C[k] ?? 0) - 0.5, Math.max(B[k] ?? 0, C[k] ?? 0) + 0.5); return { jump: g('jump'), posZ: g('posZ'), posX: g('posX') }; };
+  let tk = null, tl = null, H = 0; for (let t = 0; t <= end; t += 5) { const j = raw(t).jump || 0; if (j > 0.8) { if (tk == null) tk = t; tl = t; H = Math.max(H, j); } }
+  if (tk != null && tl - tk > 60 && H > 2) { const a = raw(Math.max(0, tk - 5)), b = raw(Math.min(end, tl + 5)); v = { tk: Math.max(0, tk - 5), tl: Math.min(end, tl + 5), H, z0: a.posZ || 0, z1: b.posZ || 0, x0: a.posX || 0, x1: b.posX || 0 }; }
+  JINFO.set(form, { key, v }); return v;
+}
+function motionShape(form, t, pose, ctx) {
+  if (APP.settings.realMotion === false) return; const J = jumpInfo(form, ctx), S = ctx.shootSide;
+  const sm = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x), bump = (x, w) => Math.abs(x) >= w ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * x / w);
+  if (J) { const T = J.tl - J.tk;
+    if (t > J.tk && t < J.tl) { const u = (t - J.tk) / T;
+      pose.jump = 4 * J.H * u * (1 - u);                                    /* yerçekimi: hızlı kalkış, tepede asılı kalma, hızlı iniş */
+      pose.posZ = lerp(J.z0, J.z1, u); pose.posX = lerp(J.x0, J.x1, u);       /* havada yatay hız sabit: kalkıştan inişe düz öne/yana gidiş */
+      const air = Math.sin(Math.PI * u);                                     /* havada: ayak uçları aşağı, dizler hafif bükük */
+      for (const X of ['R', 'L']) { pose['hl' + X] = Math.max(pose['hl' + X] || 0, 30 + 10 * air); pose['toe' + X] = Math.min(pose['toe' + X] || 0, -14 - 10 * air); pose['kn' + X] = (pose['kn' + X] || 0) + 9 * air; }
+    }
+    const pre = J.tk - t; if (pre >= 0 && pre < 110) { const k = 1 - pre / 110;    /* kalkış zinciri: kalça → diz → ayak bileği; en son ayak ucu yerden ayrılır */
+      for (const X of ['R', 'L']) { pose['hl' + X] = Math.max(pose['hl' + X] || 0, 45 * sm((k - 0.35) / 0.65)); pose['kn' + X] = (pose['kn' + X] || 0) * (1 - 0.6 * sm((k - 0.15) / 0.6)); pose['hpF' + X] = (pose['hpF' + X] || 0) * (1 - 0.5 * sm(k / 0.6)); } }
+    const post = t - J.tl; if (post >= 0 && post < 220) {                          /* iniş: önce ayak ucu, sonra topuk; diz ve kalça yükü alır */
+      const toeFirst = 1 - sm(post / 60); for (const X of ['R', 'L']) { pose['hl' + X] = Math.max(pose['hl' + X] || 0, 22 * toeFirst); pose['kn' + X] = (pose['kn' + X] || 0) + 16 * bump(post - 90, 130); pose['hpF' + X] = (pose['hpF' + X] || 0) + 10 * bump(post - 90, 130); } }
+  }
+  /* bırakış sonrası bilek kapanması: ~110 ms içinde parmak uçları çembere ve aşağı döner (mevcutta "Bilek kırılması" gözlemine göre) */
+  const ri = releaseIndex(form); if (ri < 0) return; const times = phaseTimes(form), tr = times[ri], dt = t - tr; if (dt <= 0) return;
+  let isIdeal = false; try { isIdeal = session().ideal === form; } catch (e) { }
+  let tgt = -55, fg = 30, pro = 35; if (!isIdeal) { let w = null; try { const o = obsOf(form); w = o && o.tutus && o.tutus.wristSnap && o.tutus.wristSnap.v; } catch (e) { } if (w === 'kismi') { tgt = -20; fg = 18; pro = 15; } else if (w === 'yok') { tgt = 15; fg = 10; pro = 0; } else if (!w) return; }
+  const e = sm(dt / 110), cur = pose['wrE' + S] ?? 0; if (!isIdeal || tgt < cur) pose['wrE' + S] = lerp(cur, tgt, e);
+  pose['fgF' + S] = lerp(pose['fgF' + S] ?? 0, Math.max(pose['fgF' + S] ?? 0, fg), e); if (isIdeal) pose['pro' + S] = lerp(pose['pro' + S] ?? 0, Math.max(pose['pro' + S] ?? 0, pro), e);
+}
+/* ideal follow-through: bilek kapalı (kaz boynu) kalsın — kayıtlı ideallerde bir kez düzelt */
+function ftWristMigrate() { try { let n = 0; for (const p of APP.data.players || []) for (const s of p.sessions || []) { const F = s.ideal; if (!F || !F.phases) continue; const S = (p.sutEli || p.hand || 'R') === 'L' ? 'L' : getCtx().shootSide;
+  const ft = F.phases.find(ph => /Follow/.test(ph.name)); if (ft && ft.ftWristV !== 1) { if ((ft.pose['wrE' + S] ?? 0) > -45) ft.pose['wrE' + S] = -55; ft.pose['fgF' + S] = Math.max(ft.pose['fgF' + S] ?? 0, 28); ft.pose['pro' + S] = Math.max(ft.pose['pro' + S] ?? 0, 30); ft.ftWristV = 1; n++; } }
+  if (n) { persist(); bump(); } } catch (e) { console.warn('follow-through bileği', e); } }
+setTimeout(ftWristMigrate, 3400);
+/* oynatmada yavaşlama: topuk kalkınca → bırakışa 0,25×, bırakıştan inişe 0,5× (gövde rotasyonu ve bırakış görünsün) */
+function slowFactor(tA) {
+  if (APP.settings.slowJump === false) return 1; let s; try { s = session(); } catch (e) { return 1; } if (!s) return 1; const ctx = getCtx(), J = jumpInfo(s.cur, ctx), ri = releaseIndex(s.cur); if (!J || ri < 0) return 1;
+  const tr = phaseTimes(s.cur)[ri], t0 = Math.min(J.tk, tr - 150) - 60; if (tA >= t0 && tA < tr) return 0.25; if (tA >= tr && tA < J.tl + 120) return 0.5; return 1;
+}
+
+/* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
+   Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
+   Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
+const APP_VER = '9.21';
+const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
+const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
+async function updCheck(force) {
+  const C = window.Capacitor; if (!force && !(C && C.isNativePlatform && C.isNativePlatform())) return; if (!navigator.onLine) return;
+  let r; try { const ac = new AbortController(); setTimeout(() => ac.abort(), 6000); r = await (await fetch('https://api.github.com/repos/sahinkundakci-alt/Personalist/releases/latest', { cache: 'no-store', signal: ac.signal })).json(); } catch (e) { return; }
+  const m = /v(\d+\.\d+(?:\.\d+)?)/.exec((r && (r.name || r.tag_name)) || ''); if (!m || !verGt(m[1], APP_VER)) return; if (APP.settings.updSkip === m[1] && !force) return;
+  if (document.getElementById('updBar')) return; const notes = String((r.body || '').split('\n').find(l => l.trim() && !/^Otomatik/.test(l)) || '').slice(0, 140);
+  const d = document.createElement('div'); d.id = 'updBar'; d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:9500;background:#1d2025;border:1px solid #f5a623;border-radius:14px;padding:10px 14px;display:flex;gap:10px;align-items:center;color:#e9e6df;box-shadow:0 8px 30px rgba(0,0,0,.5);font-size:15px;width:min(640px,94vw);box-sizing:border-box';
+  d.innerHTML = `<span style="flex:1;line-height:1.35"><b>Yeni sürüm var · v${esc(m[1])}</b>${notes ? `<br><span style="color:#a7a39b;font-size:13px">${esc(notes)}</span>` : ''}</span><button class="btn sm pri" data-upd="go">⬇ Güncelle</button><button class="btn sm" data-upd="later">Sonra</button>`;
+  document.body.appendChild(d);
+  d.onclick = e => { const b = e.target.closest('[data-upd]'); if (!b) return; d.remove(); if (b.dataset.upd === 'go') { toast('APK iniyor; bitince açıp "Yükle"ye bas. Verilerin yerinde kalır.', 6000); location.href = APK_URL; } else { APP.settings.updSkip = m[1]; try { persist(); } catch (e2) { } } };
+}
+setTimeout(updCheck, 7000);
 
 
 /* ===== SkillSet (giriş): aynı programın içinde, kendi kapsamında ===== */
