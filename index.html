@@ -12903,6 +12903,17 @@ function releaseCardHTML(s, level) {
   return `<div class="card issue warn"><h3>Bırakış ve dönüş</h3><p>${txt}</p>${level === 'veli' ? '' : '<p class="note">Figürde mevcut topun dönüş ekseni gözleme göre eğik, ideal topta düz geri dönüş gösterilir.</p>'}${lowF}</div>`;
 }
 if (typeof realIssueCards === 'function') { const _ricR = realIssueCards; realIssueCards = function (s, list, opt = {}) { const h = _ricR(s, list, opt); let c = ''; try { c = releaseCardHTML(s, opt.level); } catch (e) { console.warn('bırakış kartı', e); } return c ? (h || '<h2>Sapmalar · gerçek görüntü ve referans</h2>') + c : h; }; }
+/* mevcut figürün bırakış tutuşu: "Topun elden çıkışı" gözlemine göre (girilmemişse parmak ucu) */
+const REL_POS = { uc: { y: 5.5, gap: 3.6 }, ped: { y: 3, gap: 2.6 }, avuc: { y: 0, gap: 1.2 } };
+function relGripSync(form) {
+  if (!form || !form.phases) return false; const ph = form.phases.find(p => p.release && p.held !== false); if (!ph) return false;
+  let v = null; try { const o = obsOf(form); v = o && o.tutus && o.tutus.relFrom && o.tutus.relFrom.v; } catch (e) { } const P = REL_POS[v || 'uc'];
+  ph.grip = ph.grip || defaultGrip(); ph.grip.shoot = ph.grip.shoot || {}; const cur = ph.grip.shoot.pos || {};
+  if (cur.y === P.y && cur.gap === P.gap && ph.relFromV === (v || 'uc')) return false; ph.grip.shoot.pos = Object.assign({}, cur, P); ph.relFromV = v || 'uc'; return true;
+}
+function relGripAll() { try { let n = 0; for (const p of APP.data.players || []) for (const s of p.sessions || []) if (relGripSync(s.cur)) n++; if (n) { persist(); bump(); } } catch (e) { console.warn('bırakış tutuşu', e); } }
+setTimeout(relGripAll, 3200);
+if (typeof obsSet === 'function') { const _osR = obsSet; obsSet = function (form, g, k, patch) { const r = _osR.apply(this, arguments); if (g === 'tutus' && k === 'relFrom') { if (relGripSync(form)) { try { persist(); bump(); } catch (e) { } } } return r; }; }
 
 /* ===== 3B denge: evre evre ağırlık merkezi ve destek alanı (mevcut ve sporcuya göre ideal) =====
    f: 0 = topuk, 1 = parmak ucu (ön-arka); yan: cm (+ sağ); sağ ayak payı %. Havadaki evrelerde ölçülmez. */
