@@ -1025,6 +1025,7 @@ const fmt = (v, d = 0) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d)
 const sgn = (v, d = 0) => (v == null || isNaN(v)) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+var HSIDE_SGN = 1;
 /* ===== Model: parametreler, vücut ölçüleri, ileri kinematik, mesh ===== */
 const BALL_R = 0.1225;      // 7 numara top yarıçapı (m)
 const RIM_H = 3.05, RIM_R = 0.225;
@@ -1043,6 +1044,7 @@ P('trunkSide', 'Gövde Yan Eğim (+sağ)', 'Gövde', -30, 30, 0);
 P('trunkRot', 'Gövde Rotasyon (toplam)', 'Gövde', -45, 45, 0);
 P('headFlex', 'Baş Öne Eğim (toplam)', 'Baş', -45, 50, 0);
 P('headRot', 'Baş Dönüş (toplam)', 'Baş', -60, 60, 0);
+P('headSide', 'Baş Yana Eğim (+ sağa)', 'Baş', -35, 35, 0);
 // leğen ve sabit ayak modu
 P('plvTilt', 'Leğen Öne(+)/Arkaya Devrilme', 'Leğen', -25, 30, 0, null, 1);
 P('plvDrop', 'Leğen Yana Düşme (+sağ kalça aşağı)', 'Leğen', -15, 15, 0, null, 1);
@@ -1139,7 +1141,7 @@ function effPose(p, d) {
   for (const k in st) e[k] = (e[k] || 0) + st[k];
   const sg = ['LL', 'LU', 'TL', 'TU'];
   e.seg = sg.map((k, i) => [(p.trunkFlex || 0) * QF[i] + (e['s' + k + 'F'] || 0), (p.trunkSide || 0) * QS[i] + (e['s' + k + 'S'] || 0), (p.trunkRot || 0) * QR[i] + (e['s' + k + 'R'] || 0)]);
-  e.neckSeg = [[(p.headFlex || 0) * 0.4 + (e.sCLF || 0), e.sCLS || 0, (p.headRot || 0) * 0.3 + (e.sCLR || 0)], [(p.headFlex || 0) * 0.6 + (e.sCUF || 0), e.sCUS || 0, (p.headRot || 0) * 0.7 + (e.sCUR || 0)]];
+  e.neckSeg = [[(p.headFlex || 0) * 0.4 + (e.sCLF || 0), (e.sCLS || 0) + (p.headSide || 0) * 0.4 * HSIDE_SGN, (p.headRot || 0) * 0.3 + (e.sCLR || 0)], [(p.headFlex || 0) * 0.6 + (e.sCUF || 0), (e.sCUS || 0) + (p.headSide || 0) * 0.6 * HSIDE_SGN, (p.headRot || 0) * 0.7 + (e.sCUR || 0)]];
   return e;
 }
 
@@ -1741,7 +1743,11 @@ function evalForm(form, t, ctx, mod) {
       fl = flightSolve(rel, phs[ri].arc || 50, ctx.dist, ctx.rimX || 0);
       if (fl.ok) {
         const tf = (t - tr) / 1000;
-        if (tf <= fl.T) { ball = flightPos(fl, tf); ballState = 'flight'; }
+        if (tf <= fl.T) { ball = flightPos(fl, tf); ballState = 'flight';
+          /* parmak ucundan çıkış: ilk ~60 ms top işaret+orta parmak uçlarına teğet yuvarlanır, sonra uçuş yoluna geçer */
+          const Tc = 0.06; if (tf < Tc) try { const F = sk.J['fingers' + S]; if (F && F[1] && F[2]) { const tp = F[1][3], tm = F[2][3], Cp = [(tp[0] + tm[0]) / 2, (tp[1] + tm[1]) / 2, (tp[2] + tm[2]) / 2];
+            const d = [ball[0] - Cp[0], ball[1] - Cp[1], ball[2] - Cp[2]], l = Math.hypot(d[0], d[1], d[2]) || 1, tg = [Cp[0] + d[0] / l * BALL_R, Cp[1] + d[1] / l * BALL_R, Cp[2] + d[2] / l * BALL_R], w = (tf / Tc) * (tf / Tc) * (3 - 2 * tf / Tc);
+            if (l < BALL_R * 2.2) ball = [tg[0] + (ball[0] - tg[0]) * w, tg[1] + (ball[1] - tg[1]) * w, tg[2] + (ball[2] - tg[2]) * w]; } } catch (e) { } }
         else { ball = [ctx.rimX || 0, RIM_H - 0.35 - Math.min(1.5, (tf - fl.T) * 3), ctx.dist]; ballState = 'done'; }
       } else { ball = rel; ballState = 'fail'; }
     }
@@ -1788,6 +1794,21 @@ function mapTime(t, A, B, mode, ctx) {
   }
   const [aL, bL] = pairs[pairs.length - 1];
   return bL + (t - aL); // son anahtardan sonra gerçek süre
+}
+
+/* İnce baş belirteçleri: yuvarlak baş yerine bakış oku, kulak noktası ve kulak–omuz çizgisi (baş şekli dış hattan gelir).
+   Mevcut sarı, ideal yeşil kesik; kırmızı = o evrede baş hatası. proj: 3B → [x, y, z] */
+function headMarks(g, proj, J, sk, opt) {
+  opt = opt || {}; if (!J || !J.head || !J.eyeR || !J.eyeL) return; const H = (sk && sk.d && sk.d.H) || 1.8, S = opt.side || ((typeof getCtx === 'function' && getCtx().shootSide) || 'R');
+  const M = [(J.eyeR[0] + J.eyeL[0]) / 2, (J.eyeR[1] + J.eyeL[1]) / 2, (J.eyeR[2] + J.eyeL[2]) / 2], d = [M[0] - J.head[0], M[1] - J.head[1], M[2] - J.head[2]], l = Math.hypot(d[0], d[1], d[2]) || 1, f = [d[0] / l, d[1] / l, d[2] / l];
+  const E = [J.head[0] - f[0] * 0.012 * H, J.head[1] - f[1] * 0.012 * H, J.head[2] - f[2] * 0.012 * H], T = [M[0] + f[0] * 0.15 * H, M[1] + f[1] * 0.15 * H, M[2] + f[2] * 0.15 * H];
+  const pe = proj(E), pm = proj(M), pt = proj(T), ps = J['sh' + S] ? proj(J['sh' + S]) : null; if (!pe || pe[2] < 0.1) return;
+  const col = opt.red ? 'rgba(255,59,48,1)' : opt.ideal ? 'rgba(60,207,122,.95)' : 'rgba(255,214,10,.95)', lw = opt.lw || 1.4;
+  g.save(); g.strokeStyle = col; g.fillStyle = col; g.lineCap = 'round'; g.lineWidth = lw;
+  if (ps && ps[2] > 0.1) { g.setLineDash([lw * 3, lw * 3]); g.beginPath(); g.moveTo(pe[0], pe[1]); g.lineTo(ps[0], ps[1]); g.stroke(); }
+  g.setLineDash(opt.ideal ? [lw * 4, lw * 3] : []);
+  if (pm[2] > 0.1 && pt[2] > 0.1) { g.beginPath(); g.moveTo(pm[0], pm[1]); g.lineTo(pt[0], pt[1]); g.stroke(); const a = Math.atan2(pt[1] - pm[1], pt[0] - pm[0]), k = lw * 4.5; g.setLineDash([]); g.beginPath(); g.moveTo(pt[0], pt[1]); g.lineTo(pt[0] - k * Math.cos(a - 0.45), pt[1] - k * Math.sin(a - 0.45)); g.moveTo(pt[0], pt[1]); g.lineTo(pt[0] - k * Math.cos(a + 0.45), pt[1] - k * Math.sin(a + 0.45)); g.stroke(); }
+  g.setLineDash([]); g.beginPath(); g.arc(pe[0], pe[1], lw * 2.2, 0, 7); g.fill(); g.restore();
 }
 
 /* ===== Analiz: ölçümler, sapmalar, skor, hatalı anlar ===== */
@@ -2390,9 +2411,7 @@ function drawSkeleton(g, cam, sk, P, ghost, rgb) {
     g.lineWidth = 1.4; g.beginPath();
     for (const S of ['R', 'L']) for (const fg of J['fingers' + S]) for (let i = 0; i < 3; i++) line3(g, cam, fg[i], fg[i + 1]);
     g.stroke();
-    let pr = null; const Rh = sk.F.head; g.beginPath();
-    for (let a = 0; a <= 360; a += 24) { const p = vadd(J.head, m3v(Rh, [Math.cos(a * D2R) * 0.041 * sk.d.H, Math.sin(a * D2R) * sk.d.headH * 0.5, 0])); if (pr) line3(g, cam, pr, p); pr = p; }
-    g.stroke();
+    headMarks(g, p => cam.proj(p), J, sk, { ideal: true, lw: 1.3 });
     // göz
     const e = cam.proj(J.eyeR), e2 = cam.proj(J.eyeL); g.fillStyle = `rgba(${GC},1)`; for (const q of [e, e2]) if (q[2] > 0.1) { g.beginPath(); g.arc(q[0], q[1], 2.2, 0, 7); g.fill(); }
     for (const k of ['sh', 'el', 'wr', 'hip', 'kn', 'an']) for (const S of ['R', 'L']) { const q = cam.proj(J[k + S]); if (q[2] > 0.06) { g.beginPath(); g.arc(q[0], q[1], 3.2, 0, 7); g.fill(); } }
@@ -2428,9 +2447,7 @@ function drawSkeleton(g, cam, sk, P, ghost, rgb) {
   const Rp = sk.F.pelvis; let pr = null;
   for (let a = 0; a <= 360; a += 30) { const p = vadd(J.pelvis, m3v(Rp, [Math.cos(a * D2R) * 0.085 * H, 0.03 * H, Math.sin(a * D2R) * 0.05 * H])); if (pr) line3(g, cam, pr, p); pr = p; }
   // kafatası
-  pr = null; const Rh = sk.F.head;
-  for (let a = 0; a <= 360; a += 30) { const p = vadd(J.head, m3v(Rh, [0, Math.cos(a * D2R) * sk.d.headH * 0.48, Math.sin(a * D2R) * 0.047 * H])); if (pr) line3(g, cam, pr, p); pr = p; }
-  g.stroke();
+  g.stroke(); headMarks(g, p => cam.proj(p), J, sk, { ideal: !!ghost, lw: 1.4 });
   // eklemler
   g.fillStyle = ghost ? `rgba(${GC},0.9)` : P.bone;
   for (const k of ['sh', 'el', 'wr', 'hip', 'kn', 'an']) for (const S of ['R', 'L']) { const q = cam.proj(J[k + S]); if (q[2] > 0.06) { g.beginPath(); g.arc(q[0], q[1], ghost ? 2 : 3, 0, 7); g.fill(); } }
@@ -2497,7 +2514,7 @@ function renderScene(canvas, cam, opt) { try { TWIN_REAL = typeof twinLook === '
   const ghShadow = ghWant && !opt.transparent && !opt.ghostGlassForce && (APP.settings.idealLook || 'golge') === 'golge';   // 3B izleme: ideal koyu gölge (opaklık düşük); fotoğraf üstünde cam kalır
   const merge = ghWant && !ghShadow && glFigs.length && glFigs.length === solid.length && !opt.xray;
   /* dış hat + iskelet görünümü (3B izleme): sporcu beyaz, ideal yeşil; kas ve gövde gölgesi yok, iskelet uzuvları ayırır */
-  const lineMode = !opt.transparent && !opt.xray && !opt.noOutline && (typeof twinLook === 'function' ? twinLook(opt) : (APP.settings.figLook || 'hat')) === 'hat' && glFigs.length && typeof figOutline === 'function';
+  const lineMode = !opt.transparent && !opt.xray && !opt.noOutline && !opt.focusSegs && (typeof twinLook === 'function' ? twinLook(opt) : (APP.settings.figLook || 'hat')) === 'hat' && glFigs.length && typeof figOutline === 'function';
   if (lineMode) { const okS = figOutline(g, cam, glFigs, opt, w, h, dpr, { line: 'rgba(255,255,255,.95)', fill: 'rgba(255,255,255,.08)', bone: 'rgba(255,255,255,.95)', dash: false }); const okG = ghWant ? figOutline(g, cam, ghostFigs, opt, w, h, dpr, { line: 'rgba(150,245,190,.95)', fill: 'rgba(110,235,160,.06)', bone: 'rgba(60,207,122,1)', dash: true }) : true;
     var lineDone = okS && okG; }
   let glUsed = lineDone ? true : glFigs.length ? mkglDraw(g, cam, glFigs, merge ? Object.assign({}, opt, { noComposite: true }) : opt, w, h, dpr) : false;
@@ -3157,7 +3174,7 @@ function evalPair() {
   if (typeof psActive === 'function' && psActive()) return psEvalPair();
   const ctx = getCtx(), s = session(), v = APP.view;
   const evA = evalForm(s.cur, v.tA, ctx, mocapOn(s) ? mocapMod(s, ctx, v.tA) : undefined);   // hareket kaydı: videodan açılar
-  const evB = evalForm(s.ideal, v.tB, ctx);
+  const evB = evalForm(s.ideal, v.tB, ctx); if (evB) evB._ideal = true;
   return { ctx, evA, evB };
 }
 function flightPts(ev, ctx) {
@@ -6940,7 +6957,7 @@ function frDrawOverlay(g, it, s, ctx, opt) {
     const isRed = ([a, b]) => red && (red.has(a) || red.has(b)); const nb = B.filter(x => !isRed(x)), rb = B.filter(isRed);
     if (!dash) pass(B, 'rgba(0,0,0,.55)', wd * 2.3, false);
     pass(nb, col, wd, dash); if (rb.length) { pass(rb, 'rgba(0,0,0,.6)', wd * 2.6, false); pass(rb, 'rgba(255,59,48,1)', wd * 1.35, false); }
-    const hc = cam.proj(T(J.head)), he = cam.proj(T(vadd(J.head, [0, ev.sk.d.headH * 0.5, 0]))); if (hc[2] > 0.1) { g.strokeStyle = col; g.lineWidth = wd; g.setLineDash(dash ? [wd * 3.2, wd * 2.4] : []); g.beginPath(); g.arc(hc[0], hc[1], Math.abs(he[1] - hc[1]), 0, 7); g.stroke(); g.setLineDash([]); }
+    headMarks(g, p => cam.proj(T(p)), J, ev.sk, { ideal: !!dash, lw: Math.max(1.1, wd * 0.55), red: red && red.has('head') });
     for (const k of ['sh', 'el', 'wr', 'hip', 'kn', 'an']) for (const X of ['R', 'L']) { const q = cam.proj(T(J[k + X])); if (q[2] > 0.1) { const rr = red && red.has(k + X); g.fillStyle = rr ? 'rgba(255,59,48,1)' : col; g.beginPath(); g.arc(q[0], q[1], wd * (rr ? 1.6 : 1.1), 0, 7); g.fill(); if (!dash) { g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = wd * 0.5; g.stroke(); } } } };
   if (sh.ideal && pr.evB) skel(pr.evB, pr.shift, 'rgba(60,207,122,.95)', true, 1.25 * L);
   if (sh.cur) skel(pr.evA, [0, 0, 0], 'rgba(255,255,255,.96)', false, 1.3 * L, redJ);
@@ -6978,7 +6995,7 @@ function frAnim(g, it, s, ctx, p) {
   g.strokeStyle = `rgba(0,0,0,.45)`; g.lineWidth = 6 * L; g.beginPath(); for (let i = 0; i < n && i < kk; i++) { const [a, b] = bones[i], f = Math.min(1, kk - i); line3(g, cam, J[a], vlerp(J[a], J[b], f)); } g.stroke();
   g.strokeStyle = `rgba(${P.amber},1)`; g.lineWidth = 3.2 * L; g.beginPath(); for (let i = 0; i < n && i < kk; i++) { const [a, b] = bones[i], f = Math.min(1, kk - i); line3(g, cam, J[a], vlerp(J[a], J[b], f)); } g.stroke();
   const seen = new Set(); for (let i = 0; i < n && i < kk - 0.5; i++) for (const k of bones[i]) { if (seen.has(k)) continue; seen.add(k); const q = pj(J[k]); if (q[2] < 0.1) continue; g.fillStyle = '#fff'; g.beginPath(); g.arc(q[0], q[1], 3.6 * L, 0, 7); g.fill(); g.fillStyle = `rgba(${P.amber},1)`; g.beginPath(); g.arc(q[0], q[1], 2.4 * L, 0, 7); g.fill(); }
-  if (p.sk >= 1) { const hc = pj(J.head), he = pj(vadd(J.head, [0, pr.evA.sk.d.headH * 0.5, 0])); if (hc[2] > 0.1) { g.strokeStyle = `rgba(${P.amber},1)`; g.lineWidth = 3 * L; g.beginPath(); g.arc(hc[0], hc[1], Math.abs(he[1] - hc[1]), 0, 7); g.stroke(); } }
+  if (p.sk >= 1) headMarks(g, pj, J, pr.evA.sk, { lw: 1.6 * L });
   // sapmalar: halka büyüyerek gelir, etiket belirir (sırayla)
   let devs = []; if (pr.evB && p.dev > 0) { const cmp = compareAt(pr.evA, pr.evB, ctx); devs = cmp.rows.filter(r => r.level !== 'ok' && r.joint).sort((a, b) => Math.abs(b.diff) / thresholds(b.u)[1] - Math.abs(a.diff) / thresholds(a.u)[1]).slice(0, p.maxDev || 3); }
   const placed = [];
@@ -7258,6 +7275,7 @@ function navTree() {
       { id: 'ref.mod', t: 'Modül ve mesafe', go: { tab: 'module', card: 'Hareket Modülü', edit: 'ideal' } },
       { id: 'ref.tpl', t: 'Şablon seç / kaydet', go: { tab: 'module', card: 'Şablon', edit: 'ideal' } },
       { id: 'ref.list', t: 'İdeal evre listesi', go: { tab: 'phases', card: 'Evreler', edit: 'ideal' } },
+      { id: 'ref.pers', t: '🧍 İdeali sporcuya uyarla (duruş)', go: { fn: () => { if (typeof stanceModal === 'function') stanceModal(); } } },
       ...P(s.ideal, 'ideal'),
       ctx.ball ? { id: 'ref.grip', t: '✋ İdeal tutuş · kalıplar', go: { fn: () => { setEditForm('ideal'); openGrip(); } } } : null,
       { id: 'ref.foot', t: '🦶 İdeal basış', go: { fn: () => { setEditForm('ideal'); openFootmap('take'); } } },
@@ -7531,6 +7549,8 @@ const OBS = {
     ['gAfter', 'Bırakıştan sonra destek eli', [['yerinde', 'Yerinde kalıyor'], ['duser', 'Hemen aşağı düşüyor'], ['ileri', 'Topla ileri uzanıyor'], ['iceri', 'İçeri kapanıyor']], 'yerinde', 1.0, { duser: 'Destek eli top ayrılır ayrılmaz aşağı düşüyor: topu aşağı-yana çekebilir, omuz hattı ve gövde kayar, follow-through kısalır. Drill · Follow-through boyunca iki el 2 sn havada, avuç yana; 3×10.', ileri: 'Destek eli topla birlikte ileri-yukarı uzanıyor: iki el itiyor, yan spin ve sapma riski. Drill · Tek el form şutu (destek eli sırtta) 3×10, sonra "destek eli dik kalsın" komutuyla iki el 3×10.', iceri: 'Destek eli bırakıştan sonra içeri, yüzün önüne kapanıyor: görüşü kapatır, şut hattını içeri çeker. Drill · Destek eli avuç yana, kulak hizasında 2 sn dur; 3×10.' }],
     ['gPress', 'Destek elinin topa baskısı', [['yok', 'Yok'], ['hafif', 'Hafif'], ['fazla', 'Fazla']], 'hafif', 0.8, { fazla: 'Destek eli topu sıkıştırıyor: bırakışta yön kayar.' }],
     ['lastF', 'Son temas eden parmak', [['isaret', 'İşaret'], ['orta', 'Orta'], ['ikisi', 'İşaret + orta'], ['ortaYuzuk', 'Orta + yüzük']], 'ikisi', 0.8, { ortaYuzuk: 'Top orta ve yüzük parmaktan çıkıyor: el içe döner, top yan dönüş alır.' }],
+    ['relFrom', 'Topun elden çıkışı', [['uc', 'Parmak uçlarından'], ['ped', 'Parmak içlerinden'], ['avuc', 'Avuçtan itiliyor']], 'uc', 1.2, { avuc: 'Top avuçtan itiliyor: neredeyse dönüş almaz, düz ve sert gider. Top parmak uçlarından yuvarlanarak çıkmalı.', ped: 'Top parmak içlerinden çıkıyor: dönüş zayıf kalır; son temas parmak uçları olmalı.' }],
+    ['spin', 'Topun dönüşü (yavaş çekimde dikişlerden)', [['geri', 'Düz geri dönüş'], ['hafifYan', 'Hafif yan dönüş'], ['yan', 'Belirgin yan dönüş'], ['yok', 'Dönüş yok']], 'geri', 1.1, { hafifYan: 'Top hafif yan dönüş alıyor: son temas ya da bilek yönü kayıyor.', yan: 'Top belirgin yan dönüş alıyor: son temas orta–yüzük parmağa kayıyor ya da bilek içe düşüyor; top çemberde yana sekiyor.', yok: 'Top dönüş almıyor: bilek kırılması ve parmak ucu çıkışı eksik.' }],
     ['wristSnap', 'Bilek kırılması (gooseneck)', [['tam', 'Tam'], ['kismi', 'Kısmi'], ['yok', 'Yok']], 'tam', 1.2, { yok: 'Bilek kırılmıyor: top itiliyor, backspin yok. Drill: yatarak tavana şut (3×20).', kismi: 'Bilek kırılması kısmi: follow-through\'da bileği bırak.' }],
     ['ftFingers', 'Follow-through parmakları', [['pota', 'Potaya bakıyor'], ['yana', 'Yana açılıyor'], ['ice', 'İçe dönüyor'], ['asagi', 'Aşağı düşüyor']], 'pota', 0.8, { ice: 'Bilek içe düşüyor: top yan dönüş alır.', yana: 'Parmaklar yana açılıyor: bırakışta yan kuvvet.', asagi: 'Parmaklar erken düşüyor: follow-through kısa.' }],
     ['gripCons', 'Tutuş şuttan şuta', [['ayni', 'Aynı'], ['degisken', 'Değişken']], 'ayni', 1.0, { degisken: 'Tutuş her şutta farklı: rutin içinde topu aynı yerden yakala (dikiş referansı).' }]] },
@@ -8631,7 +8651,7 @@ function mkglDraw(g, cam, figs, opt, w, h, dpr) {
     body(0);
     const drawBallGL = () => {
       gl.uniform1f(U.uBall, 1); gl.uniform1f(U.uBallf, 1); gl.uniform4f(U.uBallC, fig.ev.ball[0], fig.ev.ball[1], fig.ev.ball[2], BALL_R);
-      gl.uniformMatrix3fv(U.uBallRot, false, mkBallRot(fig.ev));
+      gl.uniformMatrix3fv(U.uBallRot, false, mkBallRot(fig.ev, fig));
       const ballDim = false; gl.uniform1fv(U.uState, new Float32Array(17).fill(ballDim ? 2 : 0));
       attr(B.bpos, A.aPos, 3, gl.FLOAT, false); attr(B.bpos, A.aNrm, 3, gl.FLOAT, false);
       for (const k of ['aUV', 'aCol', 'aTag', 'aCloth', 'aTw']) if (A[k] >= 0) gl.disableVertexAttribArray(A[k]); if (A.aCloth >= 0) gl.vertexAttrib4f(A.aCloth, 0, 0, 0, 0); gl.uniform1f(U.uClothf, 0);
@@ -8655,11 +8675,14 @@ function mkglDraw(g, cam, figs, opt, w, h, dpr) {
   return true;
 }
 /* Top yönü: elde sabit (dikiş şutçuya dik), bırakıştan sonra geri dönüş (backspin ≈ 2,3 tur/sn). Desen uzayına ters dönüş verilir. */
-function mkBallRot(ev) {
+function mkBallRot(ev, fig) {
   const dt = ev && (ev.ballState === 'flight' || ev.ballState === 'done') && isFinite(ev.tRel) ? Math.max(0, (ev.tRaw - ev.tRel) / 1000) : 0;
-  const a = 0.35 + dt * 2.3 * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a);   // dünyada R_x(−a): üst yüzey şutçuya doğru döner (geri dönüş)
-  // desen matrisi = dünya dönüşünün tersi = R_x(a), sütun düzeninde
-  return new Float32Array([1, 0, 0, 0, c, s, 0, -s, c]);
+  const sp = typeof ballSpin === 'function' ? ballSpin(ev, fig) : { rate: 2.3, tilt: 0 };
+  const a = 0.35 + dt * sp.rate * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a);   // dünyada R_x(−a): üst yüzey şutçuya doğru döner (geri dönüş)
+  if (!sp.tilt) return new Float32Array([1, 0, 0, 0, c, s, 0, -s, c]);   // desen matrisi = dünya dönüşünün tersi = R_x(a), sütun düzeninde
+  /* yan dönüş: dönüş ekseni ileri eksen etrafında eğik (Rodrigues), desen matrisi = R(eksen, a) */
+  const t = sp.tilt * Math.PI / 180, x = Math.cos(t), y = Math.sin(t), z = 0, C = 1 - c;
+  return new Float32Array([c + x * x * C, y * x * C + z * s, z * x * C - y * s, x * y * C - z * s, c + y * y * C, z * y * C + x * s, x * z * C + y * s, y * z * C - x * s, c + z * z * C]);
 }
 /* Göğüs logosu: tek, keskin, ayrı katman. Izgara 3×3 düğümden ikinci derece ara değerle inceltilir. */
 function mkglLogo(cam, dpr, W, H, L, Pp, on, uni, lightSuit, dim, sk) {
@@ -12508,7 +12531,7 @@ function figOutline(g, cam, figs, opt, w, h, dpr, col) {
     /* iskelet */ const sk = fig.ev.sk, J = sk.J, S = (getCtx().shootSide) || 'R', lw = 1.6; g.save(); g.lineCap = 'round';
     const pass = (c, wd, dash) => { g.strokeStyle = c; g.lineWidth = wd; g.setLineDash(dash ? [wd * 3.2, wd * 2.4] : []); g.beginPath(); for (const [a, b] of FR_BONES(S)) if (J[a] && J[b]) line3(g, cam, J[a], J[b]); g.stroke(); g.setLineDash([]); };
     if (!col.dash) pass('rgba(0,0,0,.5)', lw * 2.4, false); pass(col.bone, lw, col.dash);
-    const hc = cam.proj(J.head), he = cam.proj(vadd(J.head, [0, sk.d.headH * 0.5, 0])); if (hc[2] > 0.1) { g.strokeStyle = col.bone; g.lineWidth = lw; g.setLineDash(col.dash ? [lw * 3.2, lw * 2.4] : []); g.beginPath(); g.arc(hc[0], hc[1], Math.abs(he[1] - hc[1]), 0, 7); g.stroke(); g.setLineDash([]); }
+    headMarks(g, p => cam.proj(p), J, sk, { ideal: !!col.dash, lw: Math.max(1.1, lw * 0.6) });
     g.fillStyle = col.bone; for (const k of ['sh', 'el', 'wr', 'hip', 'kn', 'an']) for (const X of ['R', 'L']) { const q = cam.proj(J[k + X]); if (q[2] > 0.1) { g.beginPath(); g.arc(q[0], q[1], lw * 1.5, 0, 7); g.fill(); } }
     g.restore(); }
   return true; }
@@ -12645,7 +12668,8 @@ async function ppzUnpack(v, get) {
   if (Array.isArray(v)) { const a = []; for (const x of v) a.push(await ppzUnpack(x, get)); return a; }
   const o = {}; for (const k of Object.keys(v)) o[k] = await ppzUnpack(v[k], get); return o;
 }
-async function ppzExport(onlyPid) {
+async function ppzExport(onlyPid, opt) {
+  opt = opt || {};
   const players = onlyPid ? APP.data.players.filter(p => p.id === onlyPid) : APP.data.players; if (!players.length) return;
   const ids = new Set(); for (const p of players) { ids.add(p.id); for (const s of p.sessions || []) ids.add(s.id); }
   const keep = k => !onlyPid || [...ids].some(id => String(k).includes(id));
@@ -12653,9 +12677,10 @@ async function ppzExport(onlyPid) {
   for (const [name, ver, stores] of PPZ_DBS) { let db; try { db = await ppzOpen(name, ver, stores); } catch (e) { continue; } const ss = [];
     for (const st of stores) { const recs = (await ppzAll(db, st)).filter(([k]) => keep(k)).map(([k, v]) => [k, ppzPack(v, blobs)]); ss.push({ name: st, recs }); } dbs.push({ name, ver, stores: ss }); }
   const ls = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^(ss|SS|pp|PP)/.test(k)) ls[k] = localStorage.getItem(k); } } catch (e) { }
-  const head = { app: 'personalist-pro-fa', v: 2, kind: onlyPid ? 'player' : 'all', date: new Date().toISOString(), players, templates: onlyPid ? [] : APP.data.templates, dbs, ls, blobs: blobs.map(b => b.size) };
+  let raw = null; if (opt.raw) { raw = Object.assign({}, opt.raw, { steps: (opt.raw.steps || []).map(st => { blobs.push(st.file); const o = Object.assign({}, st, { i: blobs.length - 1 }); delete o.file; return o; }) }); }
+  const head = { app: 'personalist-pro-fa', v: 2, kind: onlyPid ? 'player' : 'all', date: new Date().toISOString(), players, templates: onlyPid ? [] : APP.data.templates, dbs, ls, raw, blobs: blobs.map(b => b.size) };
   const js = new TextEncoder().encode(JSON.stringify(head)); const file = new Blob(['PPZ1\n' + js.length + '\n', js, ...blobs], { type: 'application/octet-stream' });
-  const nm = onlyPid ? (players[0].name || 'sporcu').replace(/\s+/g, '_') : 'tum_program'; const mb = Math.round(file.size / 1e5) / 10;
+  const nm = (onlyPid ? (players[0].name || 'sporcu').replace(/\s+/g, '_') : 'tum_program') + (opt.raw ? '_cekimler' : ''); const mb = Math.round(file.size / 1e5) / 10;
   await download(`personalist_${nm}_${new Date().toISOString().slice(0, 10)}.ppz`, file); toast(`Tam yedek hazır · ${mb} MB`);
 }
 async function ppzImport(f) {
@@ -12673,12 +12698,31 @@ async function ppzImport(f) {
   migrate(); try { if (typeof FR !== 'undefined') FR.cache = {}; } catch (e) { }
   APP.cur.pid = head.players[0].id; const pp = player(); selectSession(pp.sessions[pp.sessions.length - 1].id); closeModal();
   toast(`Tam yedek yüklendi · ${head.players.length} sporcu, fotoğraf ve videolarla`);
+  if (head.raw && (head.raw.steps || []).length + ((head.raw.r360 && (head.raw.r360.body || []).length + (head.raw.r360.head || []).length) || 0)) {
+    const files = {}; for (const st of head.raw.steps || []) { const b = get(st.i); files[st.k] = new File([b], st.name || st.k, { type: st.type || b.type || '' }); }
+    const nv = (head.raw.steps || []).filter(s => s.kind !== 'image').length, nf = (head.raw.steps || []).length - nv, n3 = head.raw.r360 ? (head.raw.r360.body || []).length + (head.raw.r360.head || []).length : 0;
+    openModal('Ham çekimler geldi', `<p>${esc((head.raw.ath && head.raw.ath.name) || head.players[0].name || '')}: <b>${nv}</b> video, <b>${nf}</b> fotoğraf${n3 ? `, <b>${n3}</b> açılı 360 çekim` : ''}.</p><p class="note">Şimdi işlenirse SkillSet açılır, her çekim kendi adımına yerleşir ve iskelet bu cihazda çıkarılır (videolar orijinal kalite ve fps bilgisiyle).</p>`, `<button class="btn" id="mCancel">Sonra</button><button class="btn pri" id="ppzRawGo">Şimdi işle</button>`);
+    const go = document.getElementById('ppzRawGo'); if (go) go.onclick = async () => { closeModal(); ssOpen(); await new Promise(r => setTimeout(r, 600)); const n = await SSAPP.rawRestore(head.raw, files); toast(`${n} çekim SkillSet'e yerleşti ve işlendi.`); };
+    const c = document.getElementById('mCancel'); if (c) c.onclick = () => closeModal();
+  }
 }
 /* Kayıt kartına düğmeler + geri yüklemede .ppz tanıma */
 document.addEventListener('click', e => { const b = e.target.closest('[data-ppz]'); if (!b) return; const k = b.dataset.ppz;
   if (k === 'all') ppzExport(null).catch(er => toast('Yedek alınamadı: ' + er.message)); else if (k === 'one') ppzExport(APP.cur.pid).catch(er => toast('Yedek alınamadı: ' + er.message));
   else if (k === 'in') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.ppz,application/octet-stream'; inp.onchange = () => { const f = inp.files && inp.files[0]; if (f) ppzImport(f).catch(er => toast('Bu dosya geçerli bir tam yedek değil.')); }; inp.click(); } });
 if (typeof openModal === 'function') { const _omP = openModal; openModal = function (title, body, foot) { if (typeof body === 'string' && body.includes('data-act="backup"') && !body.includes('data-ppz')) body = body.replace('<button class="btn sm" data-act="backup">', `<button class="btn sm pri" data-ppz="all">⬇ Tam yedek (.ppz)</button><button class="btn sm" data-ppz="one">⬇ Bu sporcu (.ppz)</button><button class="btn sm" data-ppz="in">⬆ Tam yedeği yükle</button><br><span class="note">Tam yedek fotoğrafları, video karelerini ve klipleri de taşır; başka cihazda "Tam yedeği yükle" ile açılır.</span><br><button class="btn sm" data-act="backup">`); return _omP.call(this, title, body, foot); }; }
+/* Haftalık yedek hatırlatması: tablet programın ana beyni; 7 günde bir tam yedek önerilir */
+{ const _pe = ppzExport; ppzExport = async function (pid, opt) { const r = await _pe(pid, opt); if (!pid) { APP.settings.lastBackup = Date.now(); try { persist(); } catch (e) { } } return r; }; }
+function ppzRemind() {
+  try { const n = (APP.data.players || []).reduce((s, p) => s + ((p.sessions || []).length), 0); if (n < 2) return; const last = APP.settings.lastBackup || 0, snooze = APP.settings.backupSnooze || 0;
+    if (Date.now() - last < 7 * 864e5 || Date.now() < snooze) return; if (document.getElementById('ppzRem')) return;
+    const d = document.createElement('div'); d.id = 'ppzRem'; d.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9000;background:#1d2025;border:1px solid #f5a623;border-radius:14px;padding:12px 16px;display:flex;gap:10px;align-items:center;color:#e9e6df;box-shadow:0 8px 30px rgba(0,0,0,.5);font-size:15px;max-width:92vw';
+    d.innerHTML = `<span>${last ? 'Son tam yedek ' + Math.floor((Date.now() - last) / 864e5) + ' gün önce.' : 'Henüz tam yedek alınmadı.'} Haftalık yedek zamanı.</span><button class="btn sm pri" data-ppzr="go">⬇ Şimdi yedekle</button><button class="btn sm" data-ppzr="later">Yarın hatırlat</button>`;
+    document.body.appendChild(d);
+    d.onclick = e => { const b = e.target.closest('[data-ppzr]'); if (!b) return; d.remove(); if (b.dataset.ppzr === 'go') ppzExport(null).catch(er => toast('Yedek alınamadı: ' + er.message)); else { APP.settings.backupSnooze = Date.now() + 864e5; try { persist(); } catch (e2) { } } };
+  } catch (e) { }
+}
+setTimeout(ppzRemind, 8000);
 
 /* ===== Dijital ikiz: sporcunun duruş fotoğraflarından görünüşü — isteğe bağlı, sporcuya göre =====
    Sporcu başına seçim (p.twinUse): kapali (varsayılan) · renkli (fotoğraftan alınan renkler) · foto (fotoğraflar figüre kaplanır).
@@ -12787,6 +12831,312 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-twin-prev]') && p) { twinPreview(p); return; }
   if (e.target.closest('[data-twin-del]') && p && p.twin) { delete p.twin; delete p.twinUse; Store.touch('player', p); persist(); bump(); closeModal(); toast('Dijital ikiz silindi.'); }
 });
+
+/* ===== Başın yana eğilmesi (önden video): göz çizgisinin omuz çizgisine göre açısı, evre evre =====
+   + = baş sağa (sağ kulak sağ omza) eğik. 5°'ye kadar normal, 5–8° dikkat, 8° üstü belirgin. */
+const HROLL_PH = ['Top Tutuş', 'Çöküş (Dip)', 'Yükseliş', 'Tetik Noktası', 'Bırakış'];
+function headRollAt(s, name) {
+  const C = fuClips(s); if (!C || !C.front) return null; const c = C.front, ki = n => c.keys.indexOf(n);
+  const pairs = [['eyeR', 'eyeL'], ['earR', 'earL']].filter(([a, b]) => ki(a) >= 0 && ki(b) >= 0); if (!pairs.length || ki('shR') < 0 || ki('shL') < 0) return null;
+  const ev = n => { const e = (c.ev || []).find(x => x[0] === n || x[0].startsWith(n.split(' ')[0])); return e ? e[1] : null; }; let t = ev(name); if (t == null && name === 'Tetik Noktası') { const a = ev('Yükseliş'), b = C.rF; if (a != null && b != null) t = (a + b) / 2; } if (t == null) return null;
+  let j = -1, bd = 1e9; c.tv.forEach((tv, i) => { if (!c.sk[i]) return; const d = Math.abs(tv - t); if (d < bd) { bd = d; j = i; } }); if (j < 0 || bd > 0.08) return null;
+  const r = c.sk[j], px = n => { const q = r[ki(n)]; return q ? [q[0] * c.w, q[1] * c.h] : null; }, ang = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]) * R2D;
+  const sR = px('shR'), sL = px('shL'); if (!sR || !sL || Math.abs(sR[0] - sL[0]) < 8) return null; const sa = ang(sR, sL); const vals = [];
+  for (const [a, b] of pairs) { const A = px(a), B = px(b); if (!A || !B || Math.abs(A[0] - B[0]) < 3) continue; let d = ang(A, B) - sa; while (d > 90) d -= 180; while (d < -90) d += 180; vals.push(-d); }
+  if (!vals.length) return null; const deg = vals.reduce((x, y) => x + y, 0) / vals.length;
+  return { name, deg: Math.round(deg * 10) / 10, j, c, im: c.imgs && c.imgs[j], eye: [px(pairs[0][0]), px(pairs[0][1])], sh: [sR, sL] };
+}
+function headRollSeries(s) { return HROLL_PH.map(n => headRollAt(s, n)).filter(Boolean); }
+const hrLv = d => Math.abs(d) > 8 ? 'bad' : Math.abs(d) > 5 ? 'warn' : 'ok';
+function headRollTxt(d) { return Math.abs(d) < 2 ? 'dik' : `${Math.abs(d).toFixed(0)}° ${d > 0 ? 'sağa' : 'sola'} eğik`; }
+/* figür: mevcut evrelerde baş eğimi pozuna işlenir (ideal dik kalır) */
+if (typeof fuseSession === 'function') { const _fsH = fuseSession; fuseSession = function (s) { const r = _fsH(s); try { const ser = headRollSeries(s); if (ser.length) { s.headRoll = ser.map(x => ({ name: x.name, deg: x.deg }));
+  for (const ph of s.cur.phases) { const m = ser.find(x => ph.name === x.name || ph.name.startsWith(x.name.split(' ')[0])); if (m) ph.pose.headSide = clamp(m.deg, -25, 25); } } } catch (e) { console.warn('baş eğimi', e); } return r; }; }
+/* önden kare üstünde ince sarı çizgiler: göz hizası ve omuz hizası, aralarında açı */
+function headRollShot(R, W, H) {
+  if (!R || !R.im || !R.im.complete) return null; const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); const c = R.c;
+  const cx = (R.eye[0][0] + R.eye[1][0] + R.sh[0][0] + R.sh[1][0]) / 4, cy = (R.eye[0][1] + R.eye[1][1] + R.sh[0][1] + R.sh[1][1]) / 4, span = Math.max(80, Math.abs(R.sh[0][0] - R.sh[1][0]) * 2.4);
+  const sw = Math.min(c.w, span), sh = Math.min(c.h, sw * H / W), sx = clamp(cx - sw / 2, 0, c.w - sw), sy = clamp(cy - sh / 2, 0, c.h - sh), k = W / sw;
+  g.drawImage(R.im, sx * R.im.naturalWidth / c.w, sy * R.im.naturalHeight / c.h, sw * R.im.naturalWidth / c.w, sh * R.im.naturalHeight / c.h, 0, 0, W, H);
+  const P = q => [(q[0] - sx) * k, (q[1] - sy) * k], line = (a, b, col, dash) => { const A = P(a), B = P(b), dx = B[0] - A[0], dy = B[1] - A[1], e = 0.35; g.strokeStyle = col; g.lineWidth = 2; g.setLineDash(dash || []); g.beginPath(); g.moveTo(A[0] - dx * e, A[1] - dy * e); g.lineTo(B[0] + dx * e, B[1] + dy * e); g.stroke(); g.setLineDash([]); };
+  line(R.sh[0], R.sh[1], 'rgba(255,214,10,.9)', [6, 5]); line(R.eye[0], R.eye[1], hrLv(R.deg) === 'ok' ? 'rgba(255,214,10,1)' : 'rgba(255,59,48,1)');
+  for (const q of [R.eye[0], R.eye[1], R.sh[0], R.sh[1]]) { const A = P(q); g.fillStyle = '#ffd60a'; g.beginPath(); g.arc(A[0], A[1], 3, 0, 7); g.fill(); }
+  g.font = `600 ${Math.round(W / 16)}px Barlow,Arial`; g.fillStyle = 'rgba(0,0,0,.65)'; const tx = `${R.name} · baş ${headRollTxt(R.deg)}`; const tw = g.measureText(tx).width; g.fillRect(8, H - W / 16 - 18, tw + 16, W / 16 + 12); g.fillStyle = '#fff'; g.fillText(tx, 16, H - 14);
+  return cv;
+}
+function headCardHTML(s, level) {
+  const ser = (s.headRoll && s.headRoll.length) ? headRollSeries(s) : headRollSeries(s); if (!ser.length) return ''; const early = ser.filter(x => /Tutuş|Çöküş|Yükseliş/.test(x.name)), worst = early.concat(ser).sort((a, b) => Math.abs(b.deg) - Math.abs(a.deg))[0];
+  if (!worst || Math.abs(worst.deg) <= 5) return ''; const tet = ser.find(x => /Tetik/.test(x.name)), fixes = tet && Math.abs(tet.deg) <= 5;
+  let img = ''; try { const cv = headRollShot(worst, 520, 390); if (cv) img = `<img src="${cv.toDataURL('image/jpeg', 0.86)}" style="width:100%;max-width:520px;border-radius:10px;display:block;margin:.4rem 0">`; } catch (e) { }
+  const who = typeof ozWho === 'function' ? ozWho() : 'Sporcu';
+  const txt = level === 'veli' ? `${who} şuta başlarken başını ${worst.deg > 0 ? 'sağa' : 'sola'} yatırıyor. ${fixes ? 'Top yukarı çıkarken baş düzeliyor; bu iyi.' : 'Baş tetik noktasına kadar eğik kalıyor; göz hizası ve nişan çizgisi kayıyor.'}`
+    : `${worst.name} evresinde baş ${headRollTxt(worst.deg)} (göz çizgisi omuz çizgisine göre). ${fixes ? `Tetik noktasında ${headRollTxt(tet.deg)}: hareket içinde düzeliyor, takip edilmeli.` : 'Tetik noktasına kadar düzelmiyor: göz hizası ve nişan çizgisi kayar.'} Olası nedenler: topun göze göre yeri, omuz çizgisi, ağırlığın bir ayağa kayması (neden analizine bakınız).`;
+  const rows = ser.map(x => `<tr><td>${esc(x.name)}</td><td style="text-align:right">${headRollTxt(x.deg)}</td><td><span class="lv ${hrLv(x.deg)}">${hrLv(x.deg) === 'ok' ? 'normal' : hrLv(x.deg) === 'warn' ? 'dikkat' : 'belirgin'}</span></td></tr>`).join('');
+  return `<div class="card issue ${hrLv(worst.deg)}"><h3>Baş yana eğimi (önden)</h3>${img}<p>${txt}</p>${level === 'veli' ? '' : `<table class="tbl">${rows}</table><p class="note">Sınırlar: 5°'ye kadar normal, 5–8° dikkat, 8° üstü belirgin.</p>`}</div>`;
+}
+if (typeof realIssueCards === 'function') { const _ricHR = realIssueCards; realIssueCards = function (s, list, opt = {}) { const h = _ricHR(s, list, opt); let c = ''; try { c = headCardHTML(s, opt.level); } catch (e) { console.warn('baş kartı', e); } return c ? (h || '<h2>Sapmalar · gerçek görüntü ve referans</h2>') + c : h; }; }
+
+/* ===== Bırakış ve dönüş: top parmak uçlarından çıkar; dönüş yönü gözlemden figüre ve rapora ===== */
+function obsVal(s, sec, k) { try { const o = s && s.cur && s.cur.obs || s && s.obs; const v = o && o[sec] && o[sec][k]; return v == null ? null : (typeof v === 'object' ? v.v : v); } catch (e) { return null; } }
+/* figürde top dönüşü: ideal saf geri dönüş; mevcut figürde gözlenen yan dönüş eğik eksenle */
+function ballSpin(ev, fig) {
+  let s = null; try { s = session(); } catch (e) { } const ideal = (ev && ev._ideal) || (fig && fig.style === 'ghost'); if (ideal || !s) return { rate: 2.3, tilt: 0 };
+  const sp = obsVal(s, 'tutus', 'spin'), rf = obsVal(s, 'tutus', 'relFrom'), lf = obsVal(s, 'tutus', 'lastF'), S = getCtx().shootSide === 'L' ? -1 : 1;
+  let tilt = sp === 'yan' ? 28 : sp === 'hafifYan' ? 13 : (lf === 'ortaYuzuk' ? 13 : 0); let rate = sp === 'yok' ? 0.25 : rf === 'avuc' ? 0.6 : rf === 'ped' ? 1.5 : 2.3;
+  return { rate, tilt: tilt * S };
+}
+function releaseCardHTML(s, level) {
+  const rf = obsVal(s, 'tutus', 'relFrom'), sp = obsVal(s, 'tutus', 'spin'), lf = obsVal(s, 'tutus', 'lastF'), ws = obsVal(s, 'tutus', 'wristSnap'); if (!rf && !sp && !lf && !ws) return '';
+  const bad = (rf && rf !== 'uc') || (sp && sp !== 'geri') || lf === 'ortaYuzuk' || (ws && ws !== 'tam'); if (!bad) return '';
+  const L = { uc: 'parmak uçlarından', ped: 'parmak içlerinden', avuc: 'avuçtan itilerek' }, SP = { geri: 'düz geri dönüş', hafifYan: 'hafif yan dönüş', yan: 'belirgin yan dönüş', yok: 'dönüş yok' }, LF = { isaret: 'işaret', orta: 'orta', ikisi: 'işaret + orta', ortaYuzuk: 'orta + yüzük' }, WS = { tam: 'tam', kismi: 'kısmi', yok: 'yok' };
+  const who = typeof ozWho === 'function' ? ozWho() : 'Sporcu', lowF = typeof lowFpsNote === 'function' ? lowFpsNote(s) : '';
+  const cause = lf === 'ortaYuzuk' ? 'Son temas orta–yüzük parmağa kayıyor; el içe dönüyor.' : (ws && ws !== 'tam') ? 'Bilek kırılması eksik kalıyor.' : rf === 'avuc' ? 'Top parmak uçlarına gelmeden avuçla itiliyor.' : '';
+  const txt = level === 'veli' ? `${who}'in şutunda top ${L[rf] || 'elden'} çıkıyor${sp ? ' ve ' + SP[sp] + ' alıyor' : ''}. Doğru şutta top işaret ve orta parmağın uçlarından yuvarlanarak çıkar ve düz geri döner; çemberde yumuşak düşer.`
+    : `Çıkış: ${L[rf] || '—'} · son temas: ${LF[lf] || '—'} · bilek: ${WS[ws] || '—'} · dönüş: ${SP[sp] || '—'}. ${cause} İdeal: işaret + orta parmak uçlarından çıkış, tam bilek kırılması, düz geri dönüş.`;
+  return `<div class="card issue warn"><h3>Bırakış ve dönüş</h3><p>${txt}</p>${level === 'veli' ? '' : '<p class="note">Figürde mevcut topun dönüş ekseni gözleme göre eğik, ideal topta düz geri dönüş gösterilir.</p>'}${lowF}</div>`;
+}
+if (typeof realIssueCards === 'function') { const _ricR = realIssueCards; realIssueCards = function (s, list, opt = {}) { const h = _ricR(s, list, opt); let c = ''; try { c = releaseCardHTML(s, opt.level); } catch (e) { console.warn('bırakış kartı', e); } return c ? (h || '<h2>Sapmalar · gerçek görüntü ve referans</h2>') + c : h; }; }
+
+/* ===== 3B denge: evre evre ağırlık merkezi ve destek alanı (mevcut ve sporcuya göre ideal) =====
+   f: 0 = topuk, 1 = parmak ucu (ön-arka); yan: cm (+ sağ); sağ ayak payı %. Havadaki evrelerde ölçülmez. */
+function balanceSeries(form, ctx) {
+  const T = phaseTimes(form), out = [];
+  form.phases.forEach((ph, i) => { let ev; try { ev = evalForm(form, T[i], ctx); } catch (e) { return; } const st = comStatus(ev.sk); if (st.air || !st.pts || !st.pts.length) { out.push({ name: ph.name, air: true }); return; }
+    const J = ev.sk.J, mid = (a, b) => [(a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2], tp = p => p[0] * st.lt[0] + p[2] * st.lt[2];
+    const pR = mid(J.heelR, J.toeR), pL = mid(J.heelL, J.toeL), tR = tp(pR), tL = tp(pL), tc = tp(st.com); const span = tR - tL;
+    const wR = Math.abs(span) > 0.05 ? clamp((tc - tL) / span, 0, 1) : 0.5, lat = (tc - (tR + tL) / 2) * 100 * Math.sign(span || 1);
+    out.push({ name: ph.name, air: false, f: st.f, lat: Math.round(lat * 10) / 10, wR: Math.round(wR * 100), lvl: st.lvl, txt: st.txt, pts: st.pts.map(p => [p[0], p[2]]), com: [st.com[0], st.com[2]], fw: st.fw, lt: st.lt }); });
+  return out;
+}
+const BAL_TXT = f => f < 0 ? 'topuk gerisinde' : f < 0.25 ? 'topuklarda' : f > 0.82 ? 'parmak uçlarında' : f < 0.42 ? 'ortanın gerisinde' : f > 0.68 ? 'ortanın önünde' : 'ortada';
+function balanceFindings(s, ctx) {
+  ctx = ctx || getCtx(); const A = balanceSeries(s.cur, ctx), B = s.ideal ? balanceSeries(s.ideal, ctx) : []; const F = [];
+  A.forEach((a, i) => { if (a.air || !/Tutuş|Çöküş|Yükseliş|İniş/.test(a.name)) return; const b = B.find(x => x.name === a.name && !x.air);
+    if (a.f < 0.22 && (!b || b.f > 0.3)) F.push({ k: 'bal_back', i, name: a.name, sev: a.f < 0.1 ? 2 : 1, txt: `${a.name}: ağırlık ${a.f < 0 ? 'topukların gerisine kayıyor' : 'topuklarda'}${b ? ` (ideal: ${BAL_TXT(b.f)})` : ''}` });
+    if (a.f > 0.86 && (!b || b.f < 0.8)) F.push({ k: 'bal_fwd', i, name: a.name, sev: a.f > 0.97 ? 2 : 1, txt: `${a.name}: ağırlık parmak uçlarına kaçıyor (%${Math.round(a.f * 100)})` });
+    const dw = a.wR - (b ? b.wR : 50); if (Math.abs(dw) > 12) F.push({ k: 'bal_side', i, name: a.name, sev: Math.abs(dw) > 22 ? 2 : 1, txt: `${a.name}: ağırlık %${a.wR > 50 ? a.wR : 100 - a.wR} ${a.wR > 50 ? 'sağ' : 'sol'} ayakta` }); });
+  return { A, B, F };
+}
+function balanceTop(A, B, W, H) {
+  const pick = A.find(x => !x.air && /Çöküş/.test(x.name)) || A.find(x => !x.air); if (!pick) return null; const b = B.find(x => x.name === pick.name && !x.air);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.fillStyle = '#12151a'; g.fillRect(0, 0, W, H);
+  const all = pick.pts.concat([pick.com]).concat(b ? b.pts.concat([b.com]) : []); let x0 = Math.min(...all.map(p => p[0])), x1 = Math.max(...all.map(p => p[0])), z0 = Math.min(...all.map(p => p[1])), z1 = Math.max(...all.map(p => p[1]));
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, sc = Math.min(W, H) * 0.62 / Math.max(0.3, x1 - x0, z1 - z0); const P = p => [W / 2 + (p[0] - cx) * sc, H / 2 - (p[1] - cz) * sc];
+  const hull = (pts, col, fill) => { const hh = hull2(pts.map(p => [p[0], 0, p[1]])); if (hh.length < 3) return; g.beginPath(); hh.forEach((q, i) => { const r = P(q); i ? g.lineTo(r[0], r[1]) : g.moveTo(r[0], r[1]); }); g.closePath(); g.fillStyle = fill; g.fill(); g.strokeStyle = col; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]); };
+  if (b) hull(b.pts, 'rgba(60,207,122,.8)', 'rgba(60,207,122,.08)'); hull(pick.pts, 'rgba(255,214,10,.9)', 'rgba(255,214,10,.1)');
+  const dot = (p, col, r) => { const q = P(p); g.fillStyle = col; g.beginPath(); g.arc(q[0], q[1], r, 0, 7); g.fill(); };
+  if (b) dot(b.com, 'rgba(60,207,122,1)', 6); dot(pick.com, pick.lvl === 'bad' ? '#ff3b30' : '#ffd60a', 7);
+  g.font = '600 14px Barlow,Arial'; g.fillStyle = '#e9e6df'; g.fillText(`${pick.name} · üstten · sarı mevcut, yeşil ideal`, 10, 20);
+  const fa = P([cx, z1 + 0.02]); g.fillStyle = '#9aa6b5'; g.fillText('↑ pota yönü', fa[0] - 34, Math.max(36, fa[1] - 6)); return cv;
+}
+function balanceCardHTML(s, level) {
+  if (level === 'veli') return ''; let R; try { R = balanceFindings(s); } catch (e) { return ''; } const { A, B, F } = R; if (!A.some(x => !x.air)) return '';
+  let img = ''; try { const cv = balanceTop(A, B, 420, 300); if (cv) img = `<img src="${cv.toDataURL('image/png')}" style="width:100%;max-width:420px;border-radius:10px;display:block;margin:.4rem 0">`; } catch (e) { }
+  const rows = A.map(a => { if (a.air) return `<tr><td>${esc(a.name)}</td><td colspan="3" class="note">havada</td></tr>`; const b = B.find(x => x.name === a.name && !x.air);
+    return `<tr><td>${esc(a.name)}</td><td>${BAL_TXT(a.f)} <span class="note">(%${clamp(Math.round(a.f * 100), 0, 100)}${b ? ' · ideal %' + clamp(Math.round(b.f * 100), 0, 100) : ''})</span></td><td>sağ %${a.wR}${b ? ` <span class="note">· ideal %${b.wR}</span>` : ''}</td><td><span class="lv ${a.lvl}">${a.lvl === 'ok' ? 'denge içinde' : a.lvl === 'warn' ? 'sınırda' : 'destek dışında'}</span></td></tr>`; }).join('');
+  const lv = F.some(f => f.sev > 1) ? 'bad' : F.length ? 'warn' : 'ok';
+  return `<div class="card issue ${lv}"><h3>Denge · ağırlık merkezi (3B)</h3>${img}<p>${F.length ? F.map(f => esc(f.txt)).join(' · ') : 'Ağırlık merkezi bütün yer evrelerinde destek alanının içinde ve ideale yakın.'}</p><table class="tbl"><tr><th>Evre</th><th>Ön–arka</th><th>Sağ/sol</th><th></th></tr>${rows}</table><p class="note">Ön–arka: %0 topuk, %100 parmak ucu. İdeal ağırlık iki ayağın ortasında, hafif parmak ucuna yakındır; çöküşte topuklara kaymamalı. Ölçüm video + model hesabıdır (tahmin); ideal ile farkı esas alın.</p></div>`;
+}
+if (typeof realIssueCards === 'function') { const _ricB = realIssueCards; realIssueCards = function (s, list, opt = {}) { const h = _ricB(s, list, opt); let c = ''; try { c = balanceCardHTML(s, opt.level); } catch (e) { console.warn('denge kartı', e); } return c ? (h || '<h2>Sapmalar · gerçek görüntü ve referans</h2>') + c : h; }; }
+
+/* ===== "Neden" motoru: kök nedenler (Denge · Kuvvet · Teknik), kanıt + sıralama + koçun kararlarından öğrenme =====
+   Her sapma bir ya da iki kök nedene bağlanır. Erken başlayan sapma neden, sonrakiler telafi sayılır (erken evreye ağırlık).
+   Koçun onay/değiştirme kararları APP.data.why'de birikir; kök neden ağırlıkları yavaşça ayarlanır (0,5–2). Yapay zeka değil, açık hesap. */
+const WHY_RC = [
+  { id: 'taban', pillar: 'Denge', title: 'Taban ve ağırlık merkezi', keys: { comZ: 1, weightR: 1, load: 0.8, stagger: 0.6, stance: 0.6, trunkLean: 0.7, bal_back: 1.3, bal_fwd: 1.1, bal_side: 1.1, heelS: 0.4, driftZ: 0.8, stop: 0.8 } },
+  { id: 'hizalama', pillar: 'Denge', title: 'Hizalama (X ekseni)', keys: { ballX: 1.1, elbowAlign: 1, flare: 0.8, shLine: 0.7, hipLine: 0.5, lateral: 0.9, driftX: 0.8, headRoll: 1, toeS: 0.5, sight: 0.6, stanceType: 0.6, pickup: 0.8 } },
+  { id: 'bacak', pillar: 'Kuvvet', title: 'Bacak gücü ve aktarımı', keys: { kneeS: 0.8, kneeG: 0.6, hipFlex: 0.6, jump: 0.6, shRise: 0.9, speed: 0.5, relH: 0.4, legArm: 1 } },
+  { id: 'kisit', pillar: 'Kuvvet', title: 'Hareket kısıtı ve postür', keys: { kyphosis: 0.6, lordosis: 0.5, plvDropM: 0.7, acrDiff: 0.6, headFwd: 0.5, valgus: 1.1, landKnee: 0.6 } },
+  { id: 'topyolu', pillar: 'Teknik', title: 'Top yolu, tutuş ve tetik noktası', keys: { ballY: 1, ballZ: 0.9, elbowAng: 0.7, wrist: 0.7, pron: 0.5, relAngle: 0.6, entry: 0.4, grip: 1.1, release: 1, sight: 0.7, pickup: 0.6 } },
+  { id: 'ritim', pillar: 'Teknik', title: 'Ritim ve zincir sırası', keys: { rhythm: 1, hsSep: 0.7, pause: 1.1, relWin: 1, legArm: 0.8, stop: 0.6 } }
+];
+/* dil havuzu: üç seviye; {who} sporcu, {ev} ana kanıt (sade), {ev2} ikinci kanıt. Koç düzenleyebilir (Ayarlar → Dil havuzu). */
+const WHY_PH = {
+  taban: { veli: 'Ana neden: Denge. {who} şuta hazırlanırken {ev}. Vücut bunu şut sırasında başka hareketlerle telafi etmeye çalışıyor. Önce ayaklarını eşit ve sağlam basarak duruşunu sabitleyeceğiz.', sporcu: 'Ana neden: Denge – taban. {ev}. Diğer sapmaların çoğu bunun telafisi. Çalışma: iki ayağa eşit basış, çöküşte ağırlık ayak ortasında.', koc: 'Kök neden: taban ve ağırlık merkezi. Kanıt: {ev}; {ev2}. Bu sapma zincirde en erken başlıyor.' },
+  hizalama: { veli: 'Ana neden: Hizalama. {who} şut sırasında {ev}; top, dirsek ve gövde potayla aynı çizgide kalmıyor. Bu yüzden top potaya düz gitmiyor. Önce topu şut çizgisinde tutmayı çalışacağız.', sporcu: 'Ana neden: Hizalama (X ekseni). {ev}. Top–göz–dirsek–diz–ayak hattı bozuluyor. Çalışma: top şut çizgisinde, dirsek topun altında.', koc: 'Kök neden: hizalama (X ekseni). Kanıt: {ev}; {ev2}. Erken evrede başlıyor, sonraki sapmalar telafi.' },
+  bacak: { veli: 'Ana neden: Kuvvet. {who} şutun gücünü bacaklardan yeterince almıyor: {ev}. Bu yüzden kol daha çok çalışıyor ve şut zorlanıyor. Bacaklarla başlayan şut ritmini çalışacağız.', sporcu: 'Ana neden: Kuvvet – bacak aktarımı. {ev}. Güç bacaktan kola akmıyor. Çalışma: çöküş derinliği ve bacak–kol eş zamanlılığı.', koc: 'Kök neden: bacak gücü ve aktarımı. Kanıt: {ev}; {ev2}.' },
+  kisit: { veli: 'Ana neden: Vücut yapısı ve esneklik. {who}\'in bazı eklemlerindeki kısıtlılık şuta yansıyor: {ev}. Esneklik ve güç çalışmalarıyla birlikte şut düzelecek; gerekirse uzman görüşü alınabilir.', sporcu: 'Ana neden: Hareket kısıtı. {ev}. Teknik tek başına çözmez; mobilite ve kuvvet çalışması gerekir.', koc: 'Kök neden: hareket kısıtı / postür. Kanıt: {ev}; {ev2}. Postür taraması ve kuvvet testleriyle birlikte değerlendirilmeli; uzman kontrolü önerilir.' },
+  topyolu: { veli: 'Ana neden: Teknik. {who} topu kaldırırken {ev}. Bu yüzden top elden doğru çıkamıyor. Tutuşu ve topun yolunu çalışacağız.', sporcu: 'Ana neden: Teknik – top yolu ve tetik noktası. {ev}. Çalışma: tutuş, tetik noktası yüksekliği, parmak ucundan çıkış.', koc: 'Kök neden: top yolu, tutuş ve tetik noktası. Kanıt: {ev}; {ev2}.' },
+  ritim: { veli: 'Ana neden: Ritim. {who}\'in şutunda bacak ve kol aynı akışta çalışmıyor: {ev}. Tek akışlı şut ritmini çalışacağız.', sporcu: 'Ana neden: Teknik – ritim ve zincir sırası. {ev}. Diz → kalça → omuz → dirsek → bilek sırası bozuluyor.', koc: 'Kök neden: ritim ve zincir sırası. Kanıt: {ev}; {ev2}.' }
+};
+function whyStore() { APP.data.why = APP.data.why || { w: {}, log: [] }; return APP.data.why; }
+function whyPhrase(id, level) { const o = (APP.data.phrases && APP.data.phrases[id] && APP.data.phrases[id][level]) || (WHY_PH[id] && WHY_PH[id][level]); return o || ''; }
+/* kanıt toplama: analiz satırları + önden ölçümler + gözlemler + denge */
+function whyEvidence(s) {
+  const ctx = getCtx(), F = []; let an = null; try { an = fullAnalysis(s.cur, s.ideal, ctx); } catch (e) { }
+  const nPh = Math.max(1, (s.cur.phases || []).length);
+  if (an) { an.anchors.forEach((a, i) => { for (const r of a.rows) if (r.level !== 'ok') F.push({ k: r.k, d: r.diff, i, name: a.name, sev: r.level === 'bad' ? 2 : 1, txt: `${a.name}: ${r.label} ${r.diff > 0 ? '+' : ''}${Math.round(r.diff * 10) / 10} ${r.u || ''}`.trim() }); });
+    for (const r of (an.rel || []).concat(an.land || [])) if (r.level !== 'ok' && !['speed', 'apex', 'jumpMax'].includes(r.k)) F.push({ k: r.k, d: r.diff, i: nPh - 1, name: 'Bırakış', sev: r.level === 'bad' ? 2 : 1, txt: `Bırakış: ${r.label} ${r.diff > 0 ? '+' : ''}${Math.round(r.diff * 10) / 10} ${r.u || ''}`.trim() });
+    if (an.rhythm && Math.abs(an.rhythm.diffPct) > 15) F.push({ k: 'rhythm', i: 1, name: 'Ritim', sev: Math.abs(an.rhythm.diffPct) > 30 ? 2 : 1, txt: `Bırakışa varış süresi ideale göre %${Math.round(an.rhythm.diffPct)}` }); }
+  try { for (const x of headRollSeries(s)) if (Math.abs(x.deg) > 5) F.push({ k: 'headRoll', i: Math.max(0, s.cur.phases.findIndex(p => p.name === x.name)), name: x.name, sev: Math.abs(x.deg) > 8 ? 2 : 1, txt: `${x.name}: baş ${headRollTxt(x.deg)}` }); } catch (e) { }
+  try { for (const f of balanceFindings(s, ctx).F) F.push(f); } catch (e) { }
+  try { const sw = typeof sightFindings === 'function' ? sightFindings(s) : []; for (const f of sw) F.push(f); } catch (e) { }
+  try { const st = typeof stopFindings === 'function' ? stopFindings(s) : []; for (const f of st) F.push(f); } catch (e) { }
+  const ob = (sec, k) => obsVal(s, sec, k);
+  if (ob('tutus', 'relFrom') && ob('tutus', 'relFrom') !== 'uc') F.push({ k: 'release', i: nPh - 1, name: 'Bırakış', sev: ob('tutus', 'relFrom') === 'avuc' ? 2 : 1, txt: `Top ${ob('tutus', 'relFrom') === 'avuc' ? 'avuçtan itiliyor' : 'parmak içlerinden çıkıyor'}` });
+  if (ob('tutus', 'spin') && ob('tutus', 'spin') !== 'geri') F.push({ k: 'release', i: nPh - 1, name: 'Bırakış', sev: ob('tutus', 'spin') === 'yan' ? 2 : 1, txt: `Topun dönüşü: ${{ hafifYan: 'hafif yan', yan: 'belirgin yan', yok: 'yok' }[ob('tutus', 'spin')]}` });
+  if (ob('tutus', 'lastF') === 'ortaYuzuk') F.push({ k: 'grip', i: nPh - 1, name: 'Bırakış', sev: 1, txt: 'Son temas orta–yüzük parmakta' });
+  for (const [k, bad, t] of [['gPos', ['on', 'ust'], 'Destek eli yanda değil'], ['palmGap', ['yok'], 'Avuç topa yapışık'], ['thumb', ['kapali'], 'Başparmak kapalı']]) { const v = ob('tutus', k); if (v && bad.includes(v)) F.push({ k: 'grip', i: 0, name: 'Top Tutuş', sev: 1, txt: t }); }
+  if (ob('diz', 'valgus') && ob('diz', 'valgus') !== 'yok') F.push({ k: 'valgus', i: 1, name: 'Çöküş (Dip)', sev: ob('diz', 'valgus') === 'belirgin' ? 2 : 1, txt: 'Diz içe bükülüyor' });
+  if (ob('ritim', 'tempo') === 'kesik') F.push({ k: 'pause', i: 2, name: 'Ritim', sev: 1, txt: 'Şut iki parçaya bölünüyor (kesik tempo)' });
+  if (s.legs && s.legs.tko && s.legs.tko.ms > 50) F.push({ k: 'bal_side', i: Math.max(0, nPh - 3), name: 'Kalkış', sev: 1, txt: `Kalkışta ayaklar arasında ${s.legs.tko.ms} ms fark` });
+  return { F, nPh };
+}
+function whyRank(s) {
+  const { F, nPh } = whyEvidence(s); if (!F.length) return null; const W = whyStore().w; const onset = Math.min(...F.map(f => f.i));
+  const res = WHY_RC.map(rc => { const ev = F.filter(f => rc.keys[f.k] != null); const best = {};   /* her sapma türü bir kez (en güçlü hali), kök neden başına en güçlü 5 kanıt */
+    for (const f of ev) { const v = rc.keys[f.k] * f.sev * (1 + 0.6 * (nPh - 1 - f.i) / Math.max(1, nPh - 1)) * (f.i === onset ? 1.25 : 1); f._v = v; if (!best[f.k] || v > best[f.k]._v) best[f.k] = f; }
+    const top5 = Object.values(best).sort((a, b) => b._v - a._v).slice(0, 5); let sc = top5.reduce((x, f) => x + f._v, 0);
+    sc *= (W[rc.id] || 1); const evs = Object.values(best).sort((a, b) => a.i - b.i || b._v - a._v); return { rc, sc, ev: evs, first: evs.length ? evs[0].i : 99 }; }).filter(r => r.sc > 0).sort((a, b) => b.sc - a.sc);
+  if (!res.length) return null; const top = res[0], sec = res[1]; const ratio = sec ? top.sc / sec.sc : 9;
+  const conf = ratio > 1.6 ? 'yüksek' : ratio > 1.2 ? 'orta' : 'düşük'; const explained = new Set(top.ev.map(f => f.k));
+  return { top, sec: sec && sec.sc > top.sc * 0.55 ? sec : null, conf, list: res, F, rest: F.filter(f => !explained.has(f.k)) };
+}
+const WHY_PLAIN = { comZ: d => d < 0 ? 'ağırlığı geride kalıyor' : 'ağırlığı öne kaçıyor', weightR: d => `ağırlığını ${d > 0 ? 'sağ' : 'sol'} ayağına veriyor`, load: d => `ağırlığını ${d > 0 ? 'sağ' : 'sol'} ayağına veriyor`, trunkLean: d => d < 0 ? 'gövdesi geriye yaslanıyor' : 'gövdesi fazla öne eğiliyor', stance: d => d > 0 ? 'ayaklarını fazla açıyor' : 'ayakları fazla kapalı', stagger: () => 'ayakları öne-arkaya dengesiz', bal_back: () => 'çöküşte ağırlığı topuklara gidiyor', bal_fwd: () => 'ağırlığı parmak uçlarına kaçıyor', bal_side: () => 'ağırlığı bir ayağına kayıyor', driftZ: () => 'havada öne kayıyor', ballX: () => 'topu şut çizgisinin dışında tutuyor', elbowAlign: () => 'dirseği topun altında değil', flare: () => 'dirseği dışarı açılıyor', headRoll: () => 'başını yana yatırıyor', lateral: () => 'top potaya yandan geliyor', kneeS: d => d > 0 ? 'dizlerini fazla büküyor' : 'dizlerini yeterince bükmüyor', kneeG: d => d > 0 ? 'dizlerini fazla büküyor' : 'dizlerini yeterince bükmüyor', shRise: () => 'top bacaklardan önce kalkıyor', ballY: d => d < 0 ? 'topu alçakta bırakıyor' : 'topu çok yukarı taşıyor', ballZ: () => 'topu yüzünün önüne getiriyor', release: () => 'top parmak uçlarından çıkmıyor', grip: () => 'tutuşu şut çizgisini bozuyor', rhythm: () => 'şut ritmi ideale göre farklı', pause: () => 'şutu iki parçada atıyor', valgus: () => 'dizleri içe düşüyor', sight: () => 'top çemberi görmesini engelliyor', stop: () => 'stopta tam duramıyor', pickup: () => 'topu karşı omzuna doğru taşıyor' };
+function whyPlain(f) { const p = WHY_PLAIN[f.k]; return p ? p(f.d || 0) : f.txt.replace(/^[^:]+:\s*/, ''); }
+function whyFill(t, s, r) { const who = typeof ozWho === 'function' ? ozWho() : 'Sporcu'; const ev = r.ev[0] ? whyPlain(r.ev[0]) : '', ev2 = r.ev[1] ? (r.ev[1].txt) : ''; return t.replace(/\{who\}/g, who).replace(/\{ev\}/g, ev).replace(/\{ev2\}/g, ev2 || '—'); }
+function whyCardHTML(s, level) { const _lv = level;
+  let R; try { R = whyRank(s); } catch (e) { console.warn('neden', e); return ''; } if (!R) return ''; const L = level === 'veli' || level === 'ozet' ? 'veli' : level === 'koc' ? 'koc' : 'sporcu';
+  const dec = (s.why && s.why.rc) ? WHY_RC.find(x => x.id === s.why.rc) : null; const top = dec ? (R.list.find(x => x.rc.id === dec.id) || { rc: dec, ev: [], sc: 0 }) : R.top;
+  const main = `<p style="font-size:1.05em">${esc(whyFill(whyPhrase(top.rc.id, L), s, top))}</p>`; if (L === 'koc') top.ev.forEach(f => { f._plain = whyPlain(f); });
+  if (L === 'veli') return `<div class="card issue why"><h3>Ana neden · ${esc(top.rc.pillar)}</h3>${main}</div>`;
+  const evList = top.ev.slice(0, 6).map((f, j) => `<li>${esc(f.txt)}${j === 0 ? ' <b>· ilk başlayan</b>' : ''}</li>`).join('');
+  const second = R.sec && R.sec.rc.id !== top.rc.id ? `<p class="note">İkinci olası neden: <b>${esc(R.sec.rc.title)}</b> (${R.sec.ev.slice(0, 2).map(f => esc(f.txt)).join(' · ')})</p>` : '';
+  const confirm = `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:.4rem" data-noprint><button class="btn sm ${dec ? '' : 'pri'}" data-why-ok="${top.rc.id}">✓ Doğru</button><select class="inp sm" data-why-set><option value="">Ana neden başka…</option>${WHY_RC.filter(x => x.id !== top.rc.id).map(x => `<option value="${x.id}">${esc(x.pillar)} · ${esc(x.title)}</option>`).join('')}</select>${dec ? '<span class="note">Koç kararı</span>' : `<span class="note">Güven: ${R.conf}</span>`}</div>`;
+  return `<div class="card issue why"><h3>Ana neden · ${esc(top.rc.pillar)} · ${esc(top.rc.title)}</h3>${main}<p class="note">Kanıtlar (erken evreden geç evreye):</p><ul>${evList}</ul>${second}${confirm}</div>`;
+}
+/* koçun kararı: kaydedilir, ağırlıklar yavaşça ayarlanır */
+function whyDecide(rcId, confirmed) {
+  const s = session(); if (!s) return; let R = null; try { R = whyRank(s); } catch (e) { } const st = whyStore(); const prop = R && R.top.rc.id;
+  st.log.push({ t: Date.now(), sid: s.id, prop, chosen: rcId, keys: R ? R.F.map(f => f.k).slice(0, 20) : [] }); if (st.log.length > 400) st.log = st.log.slice(-400);
+  if (prop && prop !== rcId) { st.w[prop] = clamp((st.w[prop] || 1) - 0.08, 0.5, 2); st.w[rcId] = clamp((st.w[rcId] || 1) + 0.08, 0.5, 2); } else if (confirmed) st.w[rcId] = clamp((st.w[rcId] || 1) + 0.03, 0.5, 2);
+  s.why = { rc: rcId, t: Date.now() }; try { Store.touch('session', s); persist(); } catch (e) { } toast(confirmed ? 'Ana neden onaylandı.' : 'Ana neden değiştirildi; program bundan sonra bu kararı hesaba katar.'); try { bump(); } catch (e) { }
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-why-ok]'); if (b) whyDecide(b.dataset.whyOk, true); });
+document.addEventListener('change', e => { const sl = e.target.closest('[data-why-set]'); if (sl && sl.value) whyDecide(sl.value, false); });
+if (typeof realIssueCards === 'function') { const _ricW = realIssueCards; realIssueCards = function (s, list, opt = {}) { const h = _ricW(s, list, opt); let c = ''; try { c = whyCardHTML(s, opt.level); } catch (e) { console.warn('neden kartı', e); } if (!c) return h; const head = '<h2>Sapmalar · gerçek görüntü ve referans</h2>'; return h ? (h.includes('</h2>') ? h.replace('</h2>', '</h2>' + c) : c + h) : head + c; }; }
+/* dil havuzu düzenleyici */
+function phraseEditor() {
+  const P = APP.data.phrases || {}; const body = WHY_RC.map(rc => `<div class="card"><h3>${esc(rc.pillar)} · ${esc(rc.title)}</h3>${['veli', 'sporcu', 'koc'].map(l => `<label class="note">${{ veli: 'Veli', sporcu: 'Sporcu', koc: 'Koç' }[l]}</label><textarea class="inp" rows="3" data-ph="${rc.id}:${l}" style="width:100%">${esc((P[rc.id] && P[rc.id][l]) || WHY_PH[rc.id][l])}</textarea>`).join('')}</div>`).join('');
+  openModal('Dil havuzu · kök nedenler', `<p class="note">{who} = sporcu adı, {ev} = ana kanıt, {ev2} = ikinci kanıt. Değişiklik bundan sonraki bütün raporlara yansır.</p>${body}`, `<button class="btn" id="phReset">Varsayılana dön</button><button class="btn pri" id="phSave">Kaydet</button>`);
+  document.getElementById('phSave').onclick = () => { const o = {}; document.querySelectorAll('[data-ph]').forEach(t => { const [id, l] = t.dataset.ph.split(':'); if (t.value.trim() && t.value.trim() !== WHY_PH[id][l]) { o[id] = o[id] || {}; o[id][l] = t.value.trim(); } }); APP.data.phrases = o; try { persist(); } catch (e) { } closeModal(); toast('Dil havuzu kaydedildi.'); };
+  document.getElementById('phReset').onclick = () => { APP.data.phrases = {}; try { persist(); } catch (e) { } closeModal(); toast('Dil havuzu varsayılana döndü.'); };
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-phedit]')) phraseEditor(); });
+if (typeof openModal === 'function') { const _omW = openModal; openModal = function (title, body, foot) { if (typeof body === 'string' && body.includes('data-act="backup"') && !body.includes('data-phedit')) body = body.replace('<button class="btn sm" data-act="backup">', '<button class="btn sm" data-phedit>🗣 Dil havuzu</button> <button class="btn sm" data-act="backup">'); return _omW.call(this, title, body, foot); }; }
+
+/* ===== Görüş penceresi + sporcuya göre ideal (duruş tipi, kabul edilen farklar) =====
+   Görüş: baskın gözden çembere çizilen hat; Yükseliş → Bırakış arasında top, el ve ön kol bu hattı kapatıyor mu?
+   Doğru şutta çember elin altından görünür. */
+function sightAt(form, t, ctx) {
+  const ev = evalForm(form, t, ctx), J = ev.sk.J, S = ctx.shootSide, eye = J['eye' + (ctx.eyeSide || S)]; if (!eye) return null; const rim = [ctx.rimX || 0, RIM_H, ctx.dist];
+  const d = vnorm(vsub(rim, eye)); const clr = (p, r) => { const w = vsub(p, eye), pr = vdot(w, d); if (pr <= 0.05) return 9; return vlen(vsub(w, vsc(d, pr))) - r; };
+  let cBall = 9, cHand = 9; if (ev.ballState === 'held' && ev.ball) cBall = clr(ev.ball, BALL_R);
+  const seg = (a, b, r) => { let m = 9; for (let k = 0; k <= 6; k++) m = Math.min(m, clr(vlerp(a, b, k / 6), r)); return m; };
+  if (J['el' + S] && J['wr' + S]) cHand = Math.min(cHand, seg(J['el' + S], J['wr' + S], 0.035)); const F = J['fingers' + S]; if (F && F[1] && J['wr' + S]) cHand = Math.min(cHand, seg(J['wr' + S], F[1][3], 0.02), seg(J['wr' + S], F[2][3], 0.02));
+  return { t, cBall, cHand, c: Math.min(cBall, cHand), ev, eye, rim };
+}
+function sightSeries(form, ctx) {
+  const T = phaseTimes(form), P = form.phases, iy = P.findIndex(p => /Yükseliş/.test(p.name)), ir = P.findIndex(p => p.release); if (ir < 0) return null;
+  const t0 = T[Math.max(0, iy >= 0 ? iy : ir - 2)], t1 = T[ir], out = []; for (let t = t0; t <= t1 + 1; t += 20) { const r = sightAt(form, t, ctx); if (r) out.push(r); }
+  const blocked = out.filter(r => r.c < 0).length * 20, it = P.findIndex(p => /Tetik/.test(p.name)), tt = it >= 0 ? T[it] : (t0 + t1) / 2;
+  const atT = out.reduce((b, r) => Math.abs(r.t - tt) < Math.abs(b.t - tt) ? r : b, out[0]); return { out, blocked, atT };
+}
+function sightFindings(s) {
+  const ctx = getCtx(); const A = sightSeries(s.cur, ctx), B = s.ideal ? sightSeries(s.ideal, ctx) : null; if (!A) return [];
+  const i = Math.max(0, s.cur.phases.findIndex(p => /Tetik/.test(p.name))); const F = [];
+  if (A.blocked > 40 && (!B || A.blocked > B.blocked + 30)) F.push({ k: 'sight', i, name: 'Tetik Noktası', sev: A.blocked > 120 ? 2 : 1, txt: `Görüş ${A.blocked} ms kapalı (${A.atT && A.atT.cBall < A.atT.cHand ? 'top' : 'el / ön kol'} çemberi kapatıyor)` });
+  return F;
+}
+function sightShot(A, W, H) {
+  const r = A && A.atT; if (!r) return null; const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.fillStyle = '#12151a'; g.fillRect(0, 0, W, H);
+  const J = r.ev.sk.J, S = getCtx().shootSide, sc = H / 0.9, ox = W * 0.28, oy = H * 0.62; const P = p => [ox + (p[2] - r.eye[2]) * sc, oy - (p[1] - r.eye[1]) * sc];
+  const e = P(r.eye), d = vnorm(vsub(r.rim, r.eye)), far = P(vadd(r.eye, vsc(d, 1.2))); g.strokeStyle = r.c < 0 ? '#ff3b30' : '#ffd60a'; g.lineWidth = 2; g.beginPath(); g.moveTo(e[0], e[1]); g.lineTo(far[0], far[1]); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3; g.beginPath(); const se = P(J['sh' + S]), el = P(J['el' + S]), wr = P(J['wr' + S]); g.moveTo(se[0], se[1]); g.lineTo(el[0], el[1]); g.lineTo(wr[0], wr[1]); const F = J['fingers' + S]; if (F) { const tp = P(F[1][3]); g.lineTo(tp[0], tp[1]); } g.stroke();
+  if (r.ev.ball) { const b = P(r.ev.ball); g.strokeStyle = '#f5a623'; g.lineWidth = 2; g.beginPath(); g.arc(b[0], b[1], BALL_R * sc, 0, 7); g.stroke(); }
+  const hd = P(J.head); g.strokeStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(hd[0], hd[1], 0.1 * sc, 0, 7); g.stroke(); g.fillStyle = '#ffd60a'; g.beginPath(); g.arc(e[0], e[1], 3, 0, 7); g.fill();
+  g.font = '600 14px Barlow,Arial'; g.fillStyle = '#e9e6df'; g.fillText(`Tetik noktası · yandan · göz → çember ${r.c < 0 ? 'kapalı' : 'açık (' + Math.round(r.c * 100) + ' cm)'}`, 10, 20); return cv;
+}
+function sightCardHTML(s, level) {
+  const F = sightFindings(s); if (!F.length) return ''; let img = ''; try { const cv = sightShot(sightSeries(s.cur, getCtx()), 420, 280); if (cv) img = `<img src="${cv.toDataURL('image/png')}" style="width:100%;max-width:420px;border-radius:10px;display:block;margin:.4rem 0">`; } catch (e) { }
+  const who = typeof ozWho === 'function' ? ozWho() : 'Sporcu';
+  const txt = level === 'veli' ? `${who} topu kaldırırken çemberi bir süre göremiyor: ${F[0].txt.replace(/^Görüş /, '').replace(/ \(.*\)/, '')} boyunca top ya da eli görüşü kapatıyor. Doğru şutta çember elin altından görünür.` : `${F[0].txt}. Doğru şutta çember top ile el arasındaki pencereden, elin altından görünür. Olası nedenler: tetik noktasının alçak olması, topun göz önüne gelmesi, başın yana yatması.`;
+  return `<div class="card issue ${F[0].sev > 1 ? 'bad' : 'warn'}"><h3>Görüş penceresi</h3>${img}<p>${txt}</p></div>`;
+}
+if (typeof realIssueCards === 'function') { const _ricS = realIssueCards; realIssueCards = function (s, list, opt = {}) { const h = _ricS(s, list, opt); let c = ''; try { c = sightCardHTML(s, opt.level); } catch (e) { console.warn('görüş kartı', e); } return c ? (h || '<h2>Sapmalar · gerçek görüntü ve referans</h2>') + c : h; }; }
+
+/* ---- sporcuya göre ideal: duruş tipi (gövde açısı), öndeki ayak, son evrede omzun gövdeyi çekmesi ---- */
+var STANCE_YAW_SGN = -1;   /* test: bodyYaw + → sağ omuz geride; sağ elli için 'sola dönük' = negatif */
+const STANCE_T = { kare: { l: 'Kare', yaw: 0 }, hafif: { l: 'Hafif açık', yaw: 15 }, acik: { l: 'Açık', yaw: 28 } };
+function stanceDetect(s) { const y = Math.abs(+((s.cur.phases[0] || {}).pose || {}).bodyYaw || 0); return y < 8 ? 'kare' : y < 22 ? 'hafif' : 'acik'; }
+function idealPersonalize(s, type, opt) {
+  opt = opt || {}; const acc = APP.settings.accept || { yaw: 30, stagger: 15 }; if (!s.idealBase) s.idealBase = deep(s.ideal); const base = s.idealBase, f = deep(base);
+  const S = getCtx().shootSide === 'L' ? -1 : 1, cur0 = (s.cur.phases[0] || {}).pose || {}; let yaw = type === 'oto' ? clamp(+cur0.bodyYaw || 0, -acc.yaw, acc.yaw) : STANCE_YAW_SGN * S * STANCE_T[type].yaw; if (type === 'kare') yaw = 0;
+  const ir = f.phases.findIndex(p => p.release); let st = null; if (s.legs && s.legs.stagger != null && Math.abs(s.legs.stagger) <= acc.stagger) st = s.legs.stagger;
+  f.phases.forEach((ph, i) => { const k = ir < 0 ? 1 : i < ir ? 1 : i === ir ? 0.45 : 0.15;   /* bırakışta şut omzu gövdeyi çembere çeker */
+    ph.pose.bodyYaw = Math.round(((+ph.pose.bodyYaw || 0) + yaw * k) * 10) / 10;
+    if (st != null && ph.plant) { ph.pose.fpZR = Math.round(st / 2 * 10) / 10; ph.pose.fpZL = -ph.pose.fpZR; } });
+  s.ideal = f; s.idealAdj = { type, yaw: Math.round(yaw), stagger: st, t: Date.now() }; try { Store.touch('session', s); persist(); bump(); } catch (e) { }
+  toast(`İdeal sporcuya uyarlandı: ${type === 'oto' ? 'videodaki duruş' : STANCE_T[type].l} (${Math.abs(Math.round(yaw))}°)${st != null ? `, ${st > 0 ? 'sağ' : 'sol'} ayak ${Math.abs(Math.round(st))} cm önde` : ''}.`);
+}
+function idealReset(s) { if (s.idealBase) { s.ideal = deep(s.idealBase); delete s.idealAdj; try { Store.touch('session', s); persist(); bump(); } catch (e) { } toast('İdeal standart haline döndü.'); } }
+function idealAdjNote(s) { const a = s && s.idealAdj; if (!a) return ''; const side = getCtx().shootSide === 'L' ? 'sağa' : 'sola';
+  return `<p class="note" style="border-left:3px solid #3ccf7a;padding-left:8px">İdeal sporcuya göre çizildi: ${a.type === 'oto' ? 'videodaki duruş açısı' : STANCE_T[a.type].l.toLowerCase() + ' duruş'}${a.yaw ? ` (${side} ${Math.abs(a.yaw)}°)` : ''}${a.stagger != null ? `, ${a.stagger > 0 ? 'sağ' : 'sol'} ayak ${Math.abs(Math.round(a.stagger))} cm önde` : ''} · kabul edilen. Bırakışta şut omzu gövdeyi çembere çeker.</p>`; }
+if (typeof realIssueCards === 'function') { const _ricI = realIssueCards; realIssueCards = function (s, list, opt = {}) { const h = _ricI(s, list, opt); const n = idealAdjNote(s); return n && h ? h.replace('</h2>', '</h2>' + n) : h; }; }
+function stanceModal() {
+  const s = session(); if (!s) return; const det = stanceDetect(s), a = s.idealAdj;
+  openModal('İdeali sporcuya uyarla', `<p>Videodan okunan duruş: <b>${STANCE_T[det].l}</b> (gövde ${Math.abs(Math.round(+((s.cur.phases[0] || {}).pose || {}).bodyYaw || 0))}°).</p><p class="note">Seçilen duruşa göre ideal figür döner; öndeki ayak kabul aralığındaysa (≤${(APP.settings.accept || {}).stagger || 15} cm) ideal de öyle basar. Bırakışta şut omzu gövdeyi çembere çeker (dinamik şutta da). Hizalama gövdeye değil şut kolu hattına göre değerlendirilir.</p>
+   <div class="row" style="gap:6px;flex-wrap:wrap">${Object.entries(STANCE_T).map(([k, v]) => `<button class="btn ${a && a.type === k ? 'pri' : ''}" data-stance="${k}">${v.l}${k === det ? ' · önerilen' : ''}</button>`).join('')}<button class="btn ${a && a.type === 'oto' ? 'pri' : ''}" data-stance="oto">Videodaki açı</button>${s.idealBase ? '<button class="btn" data-stance="reset">Standart ideale dön</button>' : ''}</div>`, `<button class="btn" id="mDone">Kapat</button>`);
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (b) { const s = session(); closeModal(); if (b.dataset.stance === 'reset') idealReset(s); else idealPersonalize(s, b.dataset.stance); return; } if (e.target.closest('[data-stancemodal]')) stanceModal(); });
+
+/* ===== Stop şutu değerlendirmesi (ilk sürüm): son adımlar, ayak vuruşu, fren, toplama ve topun yolu =====
+   Kaynak: yandan (ve varsa önden) klip; klip tutuştan ~0,9 sn önce başlar. Sporcu hareket hâlinde değilse (duran şut) devre dışı. */
+const STOP_REF0 = { tek: { gap: 40 }, cift: { min: 110, max: 260 }, vTko: 0.3 };
+function stopAnalyze(s) {
+  const C = fuClips(s); if (!C || !C.side) return null; const c = C.side, ki = n => c.keys.indexOf(n); if (['pelvis', 'anR', 'anL'].some(n => ki(n) < 0)) return null;
+  const ctx = getCtx(), P = (j, n) => { const r = c.sk[j]; const q = r && r[ki(n)]; return q ? [q[0] * c.w, q[1] * c.h] : null; }, N = c.tv.length; if (N < 8) return null;
+  const ev = n => { const e = (c.ev || []).find(x => x[0] === n || x[0].startsWith(n)); return e ? e[1] : null; }, tTut = ev('Top Tutuş'), tRel = C.rS; if (tTut == null) return null;
+  /* ölçek: ilk karede kalça–ayak bileği yüksekliği = kalça yüksekliği */
+  let j0 = 0; while (j0 < N && !c.sk[j0]) j0++; const p0 = P(j0, 'pelvis'), a0 = P(j0, 'anR'), a1 = P(j0, 'anL'); if (!p0 || !a0) return null; const ppm = Math.abs(((a0[1] + (a1 || a0)[1]) / 2) - p0[1]) / (ctx.dims.hipH || 0.9); if (!(ppm > 20)) return null;
+  const sgn = (() => { const lt = P(N - 1, 'pelvis'); return lt && lt[0] < p0[0] ? -1 : 1; })();
+  const pelX = c.tv.map((t, j) => { const q = P(j, 'pelvis'); return q ? sgn * q[0] / ppm : null; }), vel = j => { const a = pelX[j - 1], b = pelX[j + 1]; return a != null && b != null ? (b - a) / (c.tv[j + 1] - c.tv[j - 1]) : null; };
+  const jT = c.tv.findIndex(t => t >= tTut); const vApp = [1, 2, 3].map(vel).filter(v => v != null); const v0 = vApp.length ? Math.max(...vApp) : 0;
+  const moving = v0 > 0.6 || (pelX[jT] != null && pelX[j0] != null && Math.abs(pelX[jT] - pelX[j0]) > 0.25); if (!moving) return { moving: false };
+  /* ayak basışları: bileğin dikey hızı ~0'a indiği ve yere en yakın olduğu an, tutuştan önce */
+  const land = X => { const ys = c.tv.map((t, j) => { const q = P(j, 'an' + X); return q ? q[1] : null; }); const floor = Math.max(...ys.filter(v => v != null)); let tl = null, heelFirst = null;
+    for (let j = 1; j < Math.min(N, jT + 4); j++) { if (ys[j] == null || ys[j - 1] == null) continue; if (floor - ys[j] < ppm * 0.03 && floor - ys[j - 1] >= ppm * 0.03) { tl = c.tv[j]; const t2 = P(j, 'ballF' + X), an = P(j, 'an' + X); if (t2 && an) heelFirst = t2[1] < an[1] - ppm * 0.015; } }
+    return tl == null ? null : { t: tl, heelFirst }; };
+  const LR = land('R'), LL = land('L'); if (!LR || !LL) return { moving: true, partial: true, v0 };
+  const first = LR.t <= LL.t ? 'R' : 'L', gap = Math.round(Math.abs(LR.t - LL.t) * 1000), type = gap <= 60 ? 'tek' : 'cift';
+  const jR = c.tv.findIndex(t => t >= tRel - 0.12), vTko = jR > 0 ? Math.abs(vel(Math.min(N - 2, jR)) || 0) : null;
+  /* toplama ve yol (önden): top tutuşta gövde orta hattına göre nerede, tetiğe giderken karşı omza geçiyor mu */
+  let pick = null; try { const F = C.front; if (F && F.ball) { const kf = n => F.keys.indexOf(n), S = ctx.shootSide; const jf = F.tv.findIndex(t => t >= ((F.ev || []).find(x => x[0].startsWith('Top Tutuş')) || [0, C.rF])[1]);
+    const row = F.sk[jf], b = F.ball[jf]; if (row && b && kf('shR') >= 0) { const sR = row[kf('shR')], sL = row[kf('shL')], mid = (sR[0] + sL[0]) / 2, sw = Math.abs(sR[0] - sL[0]) || 0.1, side = (S === 'R' ? (sR[0] < sL[0] ? -1 : 1) : (sL[0] < sR[0] ? -1 : 1));
+      const off = side * (b[0] - mid) / sw; let cross = 0; for (let j = jf; j < F.tv.length && F.tv[j] <= C.rF; j++) { const bb = F.ball[j], rr = F.sk[j]; if (!bb || !rr) continue; const m2 = (rr[kf('shR')][0] + rr[kf('shL')][0]) / 2, w2 = Math.abs(rr[kf('shR')][0] - rr[kf('shL')][0]) || 0.1; cross = Math.min(cross, side * (bb[0] - m2) / w2); }
+      pick = { off: Math.round(off * 100), cross: Math.round(cross * 100) }; } } } catch (e) { }
+  return { moving: true, v0: Math.round(v0 * 10) / 10, type, first, gap, heelFirst: (first === 'R' ? LR : LL).heelFirst, vTko: vTko != null ? Math.round(vTko * 100) / 100 : null, pick };
+}
+function stopRef(type) { const R = APP.data.stopRefs && APP.data.stopRefs[type]; return R || null; }
+function stopFindings(s) {
+  const A = stopAnalyze(s); if (!A || !A.moving || A.partial) return []; const F = [], ref = stopRef(A.type), i = 0;
+  if (A.type === 'tek' && A.gap > (ref ? ref.gap + 30 : STOP_REF0.tek.gap)) F.push({ k: 'stop', i, name: 'Stop', sev: 1, txt: `Tek zamanlı stopta ayaklar ${A.gap} ms arayla basıyor` });
+  if (A.type === 'cift' && (A.gap < STOP_REF0.cift.min || A.gap > STOP_REF0.cift.max)) F.push({ k: 'stop', i, name: 'Stop', sev: 1, txt: `Çift zamanlı stopta iki basış arası ${A.gap} ms (${A.gap < STOP_REF0.cift.min ? 'çok kısa' : 'çok uzun'})` });
+  if (A.type === 'cift' && A.heelFirst === false) F.push({ k: 'stop', i, name: 'Stop', sev: 1, txt: 'İlk ayak topuktan parmağa yuvarlanmıyor (parmak ucuna basıyor · tahmin)' });
+  if (A.vTko != null && A.vTko > (ref && ref.vTko != null ? ref.vTko + 0.15 : STOP_REF0.vTko)) F.push({ k: 'stop', i: 2, name: 'Kalkış', sev: A.vTko > 0.6 ? 2 : 1, txt: `Kalkışta gövde hâlâ ${A.vTko} m/sn ileri gidiyor: fren tamamlanmıyor, havada öne kayma` });
+  if (A.pick && A.pick.cross < -15) F.push({ k: 'pickup', i: 0, name: 'Top Tutuş', sev: A.pick.cross < -35 ? 2 : 1, txt: 'Toplamadan tetiğe giderken top gövdenin önünden karşı omza geçiyor' });
+  return F;
+}
+function stopCardHTML(s, level) {
+  const A = stopAnalyze(s); if (!A || !A.moving) return ''; if (A.partial) return level === 'veli' ? '' : `<div class="card issue"><h3>Stop şutu</h3><p class="note">Sporcu hareket hâlinde (yaklaşma ~${A.v0} m/sn) ama son adımlar klipte tam görünmüyor. Kayıt en az iki dribbling önce başlamalı.</p></div>`;
+  const F = stopFindings(s), side = X => X === 'R' ? 'sağ' : 'sol', who = typeof ozWho === 'function' ? ozWho() : 'Sporcu';
+  const desc = A.type === 'tek' ? `tek zamanlı (iki ayak ${A.gap} ms arayla)` : `çift zamanlı (önce ${side(A.first)}, ${A.gap} ms sonra diğer ayak)`;
+  if (level === 'veli') return F.length ? `<div class="card issue warn"><h3>Stop ile şut</h3><p>${who} koşudan durup şuta kalkarken ${F.map(f => f.txt.toLowerCase()).slice(0, 2).join('; ')}. Duruşu sağlam yapılan stop, şutun dengesini ve isabetini artırır.</p></div>` : '';
+  const ref = stopRef(A.type); const rows = [['Stop tipi', desc], ['Yaklaşma hızı', `${A.v0} m/sn`], ['İlk ayak', A.type === 'cift' ? (A.heelFirst == null ? '—' : A.heelFirst ? 'topuktan parmağa (tahmin)' : 'parmak ucuna (tahmin)') : '—'], ['Kalkışta ileri hız', A.vTko != null ? `${A.vTko} m/sn` : '—'], ['Toplama', A.pick ? `top şut tarafında %${A.pick.off} · en fazla %${-A.pick.cross} karşı tarafa` : 'önden video yok']];
+  return `<div class="card issue ${F.some(f => f.sev > 1) ? 'bad' : F.length ? 'warn' : 'ok'}"><h3>Stop şutu · ${A.type === 'tek' ? 'tek zamanlı' : 'çift zamanlı'}</h3><table class="tbl">${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>${F.length ? `<p>${F.map(f => esc(f.txt)).join(' · ')}</p>` : '<p>Stop ve toplama referans aralığında.</p>'}<p class="note">Referans: ${ref ? 'koçun kendi gösterimi' : 'program kuralları (tek zamanlıda ≤40 ms; çift zamanlıda 110–260 ms, ilk ayak topuktan parmağa; kalkışta ileri hız ≤0,3 m/sn; top şut çizgisinde)'}.</p><div class="row" data-noprint><button class="btn sm" data-stopref="${A.type}">Bu stopu referans olarak kaydet</button></div></div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-stopref]'); if (!b) return; const s = session(), A = stopAnalyze(s); if (!A || !A.moving) return; APP.data.stopRefs = APP.data.stopRefs || {}; APP.data.stopRefs[b.dataset.stopref] = { gap: A.gap, vTko: A.vTko, heelFirst: A.heelFirst, from: s.id, t: Date.now() }; try { persist(); } catch (e2) { } toast('Stop referansı kaydedildi; bundan sonraki stoplar buna göre değerlendirilir.'); });
+if (typeof realIssueCards === 'function') { const _ricSt = realIssueCards; realIssueCards = function (s, list, opt = {}) { const h = _ricSt(s, list, opt); let c = ''; try { c = stopCardHTML(s, opt.level); } catch (e) { console.warn('stop kartı', e); } return c ? (h || '<h2>Sapmalar · gerçek görüntü ve referans</h2>') + c : h; }; }
 
 
 /* ===== SkillSet (giriş): aynı programın içinde, kendi kapsamında ===== */
@@ -14019,21 +14369,21 @@ async function mediaForCode(m) {
   const sc = Math.min(1, 720 / m.w), W = Math.round(m.w * sc), H = Math.round(m.h * sc); const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); const names = Object.fromEntries(EVN.bb.map(e => [e[0], e[1]]));
   const phases = []; for (const e of m.res.ev) { await seekTo(m.el, m.frames[e.i].tv); g.drawImage(m.el, 0, 0, W, H); phases.push({ name: names[e.k] || e.k, src: c.toDataURL('image/jpeg', 0.8), w: W, h: H, vt: r3(m.frames[e.i].tv), ok: !!(m.appr || {})[e.k] }); }
   // klip: tutuştan 0,3 sn önce → inişten 0,3 sn sonra, gerçek zamanda 20 kare/sn
-  const s = m.res.s, i0 = nearestI(s, s.tr[m.res.ev[0].i] - 300), i1 = nearestI(s, s.tr[m.res.ev[m.res.ev.length - 1].i] + 300); const cs = Math.min(1, 360 / m.w), cw = Math.round(m.w * cs), chh = Math.round(m.h * cs); c.width = cw; c.height = chh;
+  const s = m.res.s, i0 = nearestI(s, s.tr[m.res.ev[0].i] - 900), i1 = nearestI(s, s.tr[m.res.ev[m.res.ev.length - 1].i] + 300); const cs = Math.min(1, 360 / m.w), cw = Math.round(m.w * cs), chh = Math.round(m.h * cs); c.width = cw; c.height = chh;
   const KEYS = ['head', 'neck', 'chest', 'pelvis', 'shR', 'elR', 'wrR', 'tipR', 'shL', 'elL', 'wrL', 'tipL', 'hipR', 'knR', 'anR', 'ballFR', 'hipL', 'knL', 'anL', 'ballFL'];
   const frames = [], sk = [], tv = [], ball = []; let lastT = -1e9; await fitAll(m);
   for (let i = i0; i <= i1; i++) { if (s.tr[i] - lastT < 49) continue; lastT = s.tr[i]; await seekTo(m.el, m.frames[i].tv); g.drawImage(m.el, 0, 0, cw, chh); frames.push(c.toDataURL('image/jpeg', 0.62)); tv.push(r3(m.frames[i].tv));
     const ft = m.fit[i]; sk.push(ft ? KEYS.map(k => { const q = ft.cam.proj(ft.sk.J[k]); return [r3(q[0] / m.w), r3(q[1] / m.h)]; }) : null); const b = m.frames[i].ball; ball.push(b ? [r3(b.x), r3(b.y), r3(b.r)] : null); }
   const clips = [{ view: 'side', fps: 20, w: cw, h: chh, keys: KEYS, frames, sk, tv, ball, t0: Math.round(s.tr[i0] - s.tr[m.res.ev[0].i]), side: SS.ath.side, ev: m.res.ev.map(e => [names[e.k] || e.k, r3(m.frames[e.i].tv)]) }];
-  try { const F = SS.media.shotF; if (F && F.status === 'done' && F.res && F.res.s) clips.push(await frontClip(F, KEYS)); } catch (e) { console.warn('önden klip', e); }
+  try { const F = SS.media.shotF; if (F && F.status === 'done' && F.res && F.res.s) clips.push(await frontClip(F, KEYS.concat(['eyeR', 'eyeL', 'earR', 'earL']))); } catch (e) { console.warn('önden klip', e); }
   return { phases, clips, video: { name: m.file && m.file.name, dur: r3(m.dur || 0), w: m.w, h: m.h, fps: m.ts.realFps, factor: m.ts.factor } };
 }
 /* önden klip: MediaPipe 2B noktalarıyla iskelet (önden kamera kalibre değil) */
 async function frontClip(F, KEYS) {
-  const s = F.res.s, i0 = nearestI(s, s.tr[F.res.on] - 400), i1 = nearestI(s, s.tr[F.res.off] + 300); const cs = Math.min(1, 360 / F.w), cw = Math.round(F.w * cs), chh = Math.round(F.h * cs);
+  const s = F.res.s, i0 = nearestI(s, s.tr[F.res.on] - 900), i1 = nearestI(s, s.tr[F.res.off] + 300); const cs = Math.min(1, 360 / F.w), cw = Math.round(F.w * cs), chh = Math.round(F.h * cs);
   const c = document.createElement('canvas'); c.width = cw; c.height = chh; const g = c.getContext('2d'); const frames = [], sk = [], tv = [], ball = []; let lastT = -1e9;
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], nrm = q => [r3(q[0] / F.w), r3(q[1] / F.h)];
-  const MAP = { head: LM.nose, shR: LM.shR, elR: LM.elR, wrR: LM.wrR, tipR: LM.ixR, shL: LM.shL, elL: LM.elL, wrL: LM.wrL, tipL: LM.ixL, hipR: LM.hipR, knR: LM.knR, anR: LM.anR, ballFR: LM.toeR, hipL: LM.hipL, knL: LM.knL, anL: LM.anL, ballFL: LM.toeL };
+  const MAP = { eyeR: LM.eyeR, eyeL: LM.eyeL, earR: LM.earR, earL: LM.earL, head: LM.nose, shR: LM.shR, elR: LM.elR, wrR: LM.wrR, tipR: LM.ixR, shL: LM.shL, elL: LM.elL, wrL: LM.wrL, tipL: LM.ixL, hipR: LM.hipR, knR: LM.knR, anR: LM.anR, ballFR: LM.toeR, hipL: LM.hipL, knL: LM.knL, anL: LM.anL, ballFL: LM.toeL };
   for (let i = i0; i <= i1; i++) { if (s.tr[i] - lastT < 49) continue; lastT = s.tr[i]; const f = F.frames[i]; await seekTo(F.el, f.tv); g.drawImage(F.el, 0, 0, cw, chh); frames.push(c.toDataURL('image/jpeg', 0.62)); tv.push(r3(f.tv));
     if (f.Ls) { const p = k => px(F, f, k); const nk = mid(p(LM.shR), p(LM.shL)), pv = mid(p(LM.hipR), p(LM.hipL)); sk.push(KEYS.map(k => k === 'neck' ? nrm(nk) : k === 'chest' ? nrm([nk[0] * 0.75 + pv[0] * 0.25, nk[1] * 0.75 + pv[1] * 0.25]) : k === 'pelvis' ? nrm(pv) : nrm(p(MAP[k])))); } else sk.push(null);
     const b = f.ball; ball.push(b ? [r3(b.x), r3(b.y), r3(b.r)] : null); }
@@ -15020,8 +15370,31 @@ function r3Review() {
 function r3Views() { const out = []; for (const m of ['body', 'head']) for (const s of R3.shots[m]) out.push({ kind: m, ang: s.ang, src: s.src, w: s.w, h: s.h, pts: s.pts }); return out; }
 if (typeof twinSample === 'function') { const _tsR3 = twinSample; twinSample = async function () { let o = await _tsR3(); const v = r3Views(); if (v.length) { if (!o) { const b = v.find(x => x.kind === 'body') || v[0]; o = { v: 1, from: '360' }; try { const im = await new Promise((res, rej) => { const q = new Image(); q.onload = () => res(q); q.onerror = rej; q.src = b.src; }); const c = document.createElement('canvas'); c.width = b.w; c.height = b.h; c.getContext('2d').drawImage(im, 0, 0); const t = twinFromImage(c, null, b.w, b.h, b.pts); if (t) Object.assign(o, t); } catch (e) { } } o.views360 = v; } return o; }; }
 
+/* ===== Tablete gönder: ham çekimler (orijinal video/foto + fps bilgisi + 360 çekimler) tek .ppz dosyasında ===== */
+function ssRawPack() {
+  const steps = []; for (const k of Object.keys(SS.media)) { const m = SS.media[k]; if (!m || !m.file || !STEPS[k]) continue;
+    steps.push({ k, name: m.file.name || (k + (m.kind === 'image' ? '.jpg' : '.mp4')), type: m.file.type || '', kind: m.kind, fpsMode: m.fpsMode || (SS._fps && SS._fps[k]) || null, file: m.file }); }
+  const r360 = (typeof R3 !== 'undefined') ? { body: R3.shots.body || [], head: R3.shots.head || [] } : null;
+  return { ath: Object.assign({}, SS.ath), skill: SS.skill, steps, r360 };
+}
+function ssHasRaw() { return Object.values(SS.media).some(m => m && m.file) || (typeof R3 !== 'undefined' && (R3.shots.body.length || R3.shots.head.length)); }
+async function ssRawRestore(raw, files) {
+  if (!raw) return 0; if (raw.ath) Object.assign(SS.ath, raw.ath); if (raw.skill) SS.skill = raw.skill;
+  if (raw.r360 && typeof R3 !== 'undefined') { R3.shots.body = raw.r360.body || []; R3.shots.head = raw.r360.head || []; }
+  SS.tab = 'cap'; render(); let n = 0;
+  for (const s of raw.steps || []) { const f = files[s.k]; if (!f || !STEPS[s.k]) continue; SS._fps = SS._fps || {}; if (s.fpsMode) SS._fps[s.k] = s.fpsMode;
+    try { await loadMedia(s.k, f); n++; } catch (e) { console.warn('ham çekim', s.k, e); } }
+  render(); return n;
+}
+async function ssSend() {
+  if (!ssHasRaw()) { toast(L('Gönderilecek çekim yok.', 'Nothing to send.')); return; }
+  try { await ppzExport(APP.cur.pid, { raw: ssRawPack(), name: 'tablete' }); } catch (e) { toast(L('Paket hazırlanamadı: ', 'Could not build package: ') + e.message); }
+}
+if (typeof render === 'function') { const _rS = render; render = function () { const r = _rS.apply(this, arguments); try { const t = document.getElementById('tabs'); if (t && !t.querySelector('[data-sssend]') && ssHasRaw()) t.insertAdjacentHTML('beforeend', `<button data-sssend style="margin-left:auto;background:#f5a623;color:#15171b;font-weight:700">📤 ${L('Tablete gönder', 'Send to tablet')}</button>`); } catch (e) { } return r; }; }
+document.addEventListener('click', e => { if (e.target.closest('[data-sssend]')) ssSend(); });
+
   ['click', 'input', 'change', 'keydown', 'keyup', 'pointerdown'].forEach(t => ROOT.addEventListener(t, e => e.stopPropagation()));
-  const api = { SS, started: false, start() { ssLoad(); render(); api.started = true; }, render() { render(); }, usePlayer(pid) { if (typeof SS_API !== 'undefined') SS_API.usePlayer(pid); }, loadMedia: (k, f) => loadMedia(k, f), twinSample: () => twinSample() };
+  const api = { SS, started: false, start() { ssLoad(); render(); api.started = true; }, render() { render(); }, usePlayer(pid) { if (typeof SS_API !== 'undefined') SS_API.usePlayer(pid); }, loadMedia: (k, f) => loadMedia(k, f), twinSample: () => twinSample(), rawRestore: (r, f) => ssRawRestore(r, f) };
   return api;
 })();
 </script>

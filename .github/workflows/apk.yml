@@ -49,13 +49,28 @@ jobs:
           done
       - name: Derle
         working-directory: app/android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon -q
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
+            ./gradlew assembleRelease --no-daemon -q
+            echo "$KS_B64" | base64 -d > ks.jks
+            BT=$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
+            $ANDROID_HOME/build-tools/$BT/zipalign -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+            $ANDROID_HOME/build-tools/$BT/apksigner sign --ks ks.jks --ks-key-alias personalist --ks-pass env:KS_PASS --key-pass env:KS_PASS --out out.apk aligned.apk
+            rm -f ks.jks
+            echo "Sabit imza kullanildi"
+          else
+            ./gradlew assembleDebug --no-daemon -q
+            cp app/build/outputs/apk/debug/app-debug.apk out.apk
+            echo "UYARI: imza anahtari yok, test imzasi kullanildi"
+          fi
       - name: Yayinla
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/android/app/build/outputs/apk/debug/app-debug.apk Personalist-PRO.apk
+          cp app/android/out.apk Personalist-PRO.apk
           ls -la Personalist-PRO.apk
           gh release create "apk-${{ github.run_number }}" Personalist-PRO.apk --title "Personalist PRO · Android #${{ github.run_number }}" --notes "Otomatik derleme. Tablette indirip yukleyin." --latest
