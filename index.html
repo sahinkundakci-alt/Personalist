@@ -13221,7 +13221,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.22';
+const APP_VER = '9.23';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -13401,7 +13401,7 @@ if (typeof navTree === 'function') { const _ntM = navTree; navTree = function ()
   const cek = { k: 'cek', ic: '🎥', t: 'Çekim', items: L([take('ss.open', '🎥 SkillSet çekimi'), take('in.code', '📋 Kod / yedek yükle'), take('in.fr', '🎞 Kare Kare (evre fotoğrafları)'), take('ss.track', '🧍 3B hareket izleyici'), take('pl.tst', '📏 Test ölçüm')]) };
   const pl = { k: 'pl', ic: '👤', t: plName, items: L([take('pl.prof', 'Profil (ölçüler, yaş, kuvvet)'), take('pl.pos', 'Postür ve basış'), take('pl.scene', '🧍 Postür sahnesi'), take('in.capc', 'El ve ayak ölçüleri'), take('pl.ses', 'Oturumlar')]) };
   const IG = 'İnce ayar';
-  const ref = { k: 'ref', ic: '★', t: 'İdeal', items: L([take('ref.pers', '⚙ İdeal ayarları (duruş · ayak · diz · serçe)'), take('ref.real', '🎥 Gerçek referans videosu'), take('ref.mod', 'Modül ve mesafe', IG), take('ref.tpl', 'Şablon seç / kaydet', IG), take('ref.list', 'İdeal evre listesi', IG),
+  const ref = { k: 'ref', ic: '★', t: 'İdeal', items: L([take('ref.pers', '🧬 Sporcunun ideali (program belirler)'), take('ref.real', '🎥 Gerçek referans videosu'), take('ref.mod', 'Modül ve mesafe', IG), take('ref.tpl', 'Şablon seç / kaydet', IG), take('ref.list', 'İdeal evre listesi', IG),
     ...Object.keys(all).filter(id => /^ideal\.p\d+$/.test(id)).map(id => take(id, null, IG)), take('ref.grip', null, IG), take('ref.foot', null, IG), take('ref.ball', null, IG), take('ref.obs', null, IG)]) };
   const G = { D: 'Analiz · Denge', K: 'Analiz · Kuvvet ve uyum', T: 'Analiz · Teknik', U: 'Analiz · Tutarlılık' };
   const an = Object.keys(all).filter(id => /^an\.[DKT]\d+$/.test(id)).map(id => { const g = /Tutarlılık/.test(all[id].t) ? G.U : G[id[3]]; return take(id, null, g); });
@@ -13416,6 +13416,121 @@ if (typeof navTree === 'function') { const _ntM = navTree; navTree = function ()
     take('er.thr', null, GD), take('an.cmp', null, GD), take('st.ctl', null, GD)]) };
   for (const id of Object.keys(all)) if (!used.has(id) && !MENU_DROP.has(id)) st.items.push(Object.assign({}, all[id], { grp: GD }));   /* yeni eklenen bir madde kaybolmasın */
   return [cek, pl, ref, de, out, st].filter(sc => sc.items.length); }; }
+
+/* ===== Sporcunun ideali: program belirler, koç yalnız sınıra yakın maddeleri onaylar =====
+   İlke: sporcunun formuna en yakın doğru form onun idealidir (en az değişiklik).
+   Her madde: kabul aralığı içinde → "kişisel tarz" (ideal benimser) · sınıra yakın → koça sorulur · açıkça dışında → ideal sınıra oturur, fark bulgu olur.
+   Sabit kurallar (baş–ayak ucu, parmak ucundan bırakış, bilek, destek eli, zincir sırası) kişiselleşmez. Kararlar sporcuya kaydedilir. */
+const ATH_LIM0 = {
+  yaw: { l: 'Gövde açısı (potaya göre açık)', u: '°', lo: -5, hi: 25 },
+  stagger: { l: 'Şut ayağı önde', u: 'cm', lo: -3, hi: 15 },
+  width: { l: 'Ayak açıklığı (omuz genişliğine göre)', u: '%', lo: 82, hi: 130 },
+  toe: { l: 'Ayak ucu dışa açısı', u: '°', lo: -5, hi: 20 },
+  ballX: { l: 'Tetikte top (şut gözüne göre, + şut eli tarafı)', u: 'cm', lo: -4, hi: 14 },
+  setH: { l: 'Tetikte top yüksekliği (göze göre)', u: 'cm', lo: -5, hi: 25 },
+  dip: { l: 'Çöküş derinliği (ideale göre diz farkı)', u: '°', lo: -10, hi: 12 }
+};
+const athLim = k => Object.assign({}, ATH_LIM0[k], ((APP.settings.athLim || {})[k]) || {});
+const athAgeF = () => { const a = typeof bodyAge === 'function' ? bodyAge() : null; return a == null ? 1 : a < 14 ? 1.4 : a < 18 ? 1.2 : 1; };
+function athRange(k) { const L = athLim(k), f = athAgeF(), c = (L.lo + L.hi) / 2, h = (L.hi - L.lo) / 2 * f; return { lo: Math.round((c - h) * 10) / 10, hi: Math.round((c + h) * 10) / 10, m: Math.max(1, (2 * h) * 0.12) }; }
+function athStore(p) { p = p || player(); if (!p.athIdeal) p.athIdeal = { items: {}, opts: {} }; return p.athIdeal; }
+const athSg = () => getCtx().shootSide === 'L' ? -1 : 1;
+const athPh = (F, re) => F.phases.findIndex(q => re.test(q.name));
+/* ---- ölçüm: sporcunun bu çekimdeki değeri ---- */
+function athMeasure(s) {
+  const P = s.cur.phases, sg = athSg(), M = {}, p0 = (P[0] || {}).pose || {}, ctx = getCtx();
+  M.yaw = Math.round((+p0.bodyYaw || 0) * STANCE_YAW_SGN * sg * 10) / 10;
+  if (s.legs && s.legs.stagger != null) M.stagger = Math.round(s.legs.stagger * sg * 10) / 10;
+  if (s.legs && s.legs.width != null) { const sw = s.legs.shW || (typeof shWidthCm === 'function' ? shWidthCm() : 40); if (sw > 10) M.width = Math.round(s.legs.width / sw * 100); }
+  if (p0.hpRR != null || p0.hpRL != null) M.toe = Math.round(((+p0.hpRR || 10) + (+p0.hpRL || 10)) / 2 * 10) / 10;
+  const it = athPh(s.cur, /Tetik|Set/); if (it >= 0) try { const E = 'eye' + (ctx.eyeSide || ctx.shootSide || 'R'), ev = gripEval(s.cur, it, ctx), bb = ev.ball || ev.sk.J.ball, e = ev.sk.J[E]; if (bb && e && (Array.isArray(P[it].ball) || s.fusedV || s.track)) { M.ballX = Math.round((bb[0] - e[0]) * 100 * sg * 10) / 10; M.setH = Math.round((bb[1] - e[1]) * 100 * 10) / 10; } } catch (e2) { }
+  const dc = athPh(s.cur, /Çöküş/), base = s.idealBase || s.ideal, di = athPh(base, /Çöküş/); if (dc >= 0 && di >= 0) { const kn = q => ((+q.pose.knR || 0) + (+q.pose.knL || 0)) / 2; M.dip = Math.round((kn(P[dc]) - kn(base.phases[di])) * 10) / 10; }
+  return M;
+}
+/* ---- sınıflandır: tarz / sor / sınır (önceki kararı hatırla) ---- */
+function athPlan(s) {
+  const M = athMeasure(s), st = athStore(), out = [];
+  for (const k of Object.keys(ATH_LIM0)) { const v = M[k]; if (v == null || !isFinite(v)) continue; const R = athRange(k), prev = st.items[k];
+    let cls, tgt;
+    if (prev && prev.lock) { cls = 'kilit'; tgt = prev.target; }
+    else if (prev && ['tarz', 'onay', 'manual'].includes(prev.mode) && Math.abs((prev.v ?? 1e9) - v) <= R.m) { cls = prev.mode === 'tarz' ? 'tarz' : 'onay'; tgt = prev.mode === 'tarz' ? clamp(v, R.lo - R.m, R.hi + R.m) : prev.target; }
+    else if (v >= R.lo + R.m && v <= R.hi - R.m) { cls = 'tarz'; tgt = v; }
+    else if (v >= R.lo - R.m && v <= R.hi + R.m) { cls = 'sor'; tgt = clamp(v, R.lo, R.hi); }
+    else { cls = 'sinir'; tgt = clamp(v, R.lo, R.hi); }
+    out.push({ k, v, R, cls, tgt: Math.round(tgt * 10) / 10 }); }
+  return out;
+}
+/* ---- ideali kur: standart idealden başlayıp her maddeyi hedefe getir ---- */
+function athApply(s, plan, quiet) {
+  if (!s || !s.ideal) return; const ctx = getCtx(), sg = athSg(); if (!s.idealBase) s.idealBase = deep(s.ideal); const F = deep(s.idealBase), T = {}; for (const x of plan) T[x.k] = x.tgt;
+  const opts = athStore().opts || {}, ir = F.phases.findIndex(q => q.release);
+  F.phases.forEach((ph, i) => { const P = ph.pose;
+    if (T.yaw != null) P.bodyYaw = Math.round(((+P.bodyYaw || 0) + T.yaw / (STANCE_YAW_SGN * sg) * IDO_YAW_K(i, ir)) * 10) / 10;
+    if (T.stagger != null && ph.plant) { P.fpZR = Math.round(T.stagger * sg / 2 * 10) / 10; P.fpZL = -P.fpZR; }
+    if (T.toe != null) for (const X of ['R', 'L']) P['hpR' + X] = clamp(T.toe, -40, 50);
+    if (opts.knee === 'ice' && ph.plant && i <= Math.max(0, ir)) for (const X of ['R', 'L']) P['knV' + X] = Math.min(4, (P['knV' + X] || 0) + 3 * clamp(((P['kn' + X] || 0) - 10) / 40, 0, 1)); });
+  if (T.width != null) try { const i0 = F.phases.findIndex(q => q.plant); if (i0 >= 0) { const ev = evalForm(F, phaseTimes(F)[i0], ctx), J = ev.sk.J, w0 = Math.abs(J.anR[0] - J.anL[0]) * 100, sw = (s.legs && s.legs.shW) || (typeof shWidthCm === 'function' ? shWidthCm() : 40), d = (T.width / 100 * sw - w0) / 2;
+    if (Math.abs(d) > 0.5) F.phases.forEach(ph => { if (ph.plant) for (const X of ['R', 'L']) ph.pose['fpX' + X] = Math.round(((+ph.pose['fpX' + X] || 0) + d) * 10) / 10; }); } } catch (e) { console.warn('ideal ayak açıklığı', e); }
+  if (T.dip != null) { const i = athPh(F, /Çöküş/); if (i >= 0) { const P = F.phases[i].pose, kn = ((+P.knR || 0) + (+P.knL || 0)) / 2; if (kn > 5) { const k = clamp((kn + T.dip) / kn, 0.6, 1.6); for (const X of ['R', 'L']) { P['kn' + X] = Math.round((P['kn' + X] || 0) * k * 10) / 10; P['hpF' + X] = Math.round((P['hpF' + X] || 0) * (1 + (k - 1) * 0.7) * 10) / 10; } } } }
+  if (T.ballX != null || T.setH != null) try { const i = athPh(F, /Tetik|Set/); if (i >= 0) { const E = 'eye' + (ctx.eyeSide || ctx.shootSide || 'R'), ev = gripEval(F, i, ctx), b = ev.ball || ev.sk.J.ball, e = ev.sk.J[E]; if (b && e) { const rel = vsub(b, e); const tgt = vadd(e, [T.ballX != null ? T.ballX * sg / 100 : rel[0], T.setH != null ? T.setH / 100 : rel[1], rel[2]]); bpSolve(F, i, tgt, ctx); const q = F.phases[i]; if (q.guideLock) solveGuide(q.pose, ctx, q.grip); } } } catch (e) { console.warn('ideal top yeri', e); }
+  s.ideal = F; s.athPlan = plan.map(x => ({ k: x.k, v: x.v, cls: x.cls, tgt: x.tgt })); s.athV = 1; s.idealAdj = { type: 'sporcu', t: Date.now() };
+  try { Store.touch('session', s); persist(); bump(); } catch (e) { }
+  if (!quiet) { const n = plan.filter(x => x.cls === 'tarz').length, b = plan.filter(x => x.cls === 'sinir').length; toast(`Sporcunun ideali kuruldu: ${n} madde kişisel tarz${b ? `, ${b} madde sınırda (bulgu)` : ''}.`, 4200); }
+}
+function athSave(plan) { const st = athStore(); for (const x of plan) { if (x.cls === 'sor') continue; const o = st.items[x.k] || {}; st.items[x.k] = Object.assign(o, { v: x.v, target: x.tgt, mode: o.lock ? 'manual' : x.cls === 'tarz' ? 'tarz' : x.cls === 'onay' ? (o.mode || 'tarz') : 'sinir', at: Date.now() }); } try { Store.touch('player', player()); persist(); } catch (e) { } }
+/* ---- akış: hesapla, uygula, sınıra yakın olanları sor ---- */
+function athRun(s, ask) { s = s || session(); if (!s || !s.cur || !s.ideal) return; const plan = athPlan(s); if (!plan.length) return; athApply(s, plan, true); athSave(plan); const q = plan.filter(x => x.cls === 'sor').slice(0, 4); if (ask && q.length) athAsk(s, plan, q); else if (ask) athApply(s, plan, false); }
+const athVal = (k, v) => { const L = athLim(k); if (k === 'yaw') return v === 0 ? 'gövde potaya kare' : v > 0 ? `gövde ${v}° açık (şut omzu geride)` : `gövde ${Math.abs(v)}° ters yöne dönük`; if (k === 'toe') return v >= 0 ? `ayak uçları ${v}° dışa` : `ayak uçları ${Math.abs(v)}° içe`; if (k === 'width') return `ayak arası omuz genişliğinin %${v}'i`; if (k === 'ballX') return v === 0 ? 'top şut gözünün tam önünde' : `top şut gözünün ${Math.abs(v)} cm ${v > 0 ? 'şut eli tarafında' : 'diğer tarafında'}`; if (k === 'setH') return v >= 0 ? `top göz hizasının ${v} cm üstünde` : `top göz hizasının ${Math.abs(v)} cm altında`; if (k === 'stagger') return v >= 0 ? `şut ayağı ${v} cm önde` : `şut ayağı ${Math.abs(v)} cm geride`; if (k === 'dip') return v === 0 ? 'çöküş standartla aynı' : `çöküş standarttan ${Math.abs(v)}° ${v > 0 ? 'derin' : 'sığ'}`; return `${v}${L.u === '%' ? '%' : ' ' + L.u}`; };
+function athAsk(s, plan, q) {
+  openModal('Sporcunun ideali · ' + (player().name || ''), `<p class="note">Program ideali sporcunun formuna en yakın doğru form olarak kurdu. Sınıra yakın ${q.length} madde için onayın gerekiyor; cevabın sporcuya kaydedilir, değer belirgin değişmedikçe tekrar sorulmaz.</p>
+    ${q.map(x => { const L = athLim(x.k), mid = Math.round(clamp(x.v, x.R.lo + x.R.m, x.R.hi - x.R.m) * 10) / 10; return `<div class="card" style="margin:.5rem 0;padding:.6rem"><b>${esc(L.l)}</b><p style="margin:.3rem 0">Sporcuda ${esc(athVal(x.k, x.v))}. İdeal böyle olsun mu? <span class="note">(kabul aralığı ${x.R.lo}…${x.R.hi} ${L.u})</span></p>
+      <div class="seg" data-athq="${x.k}"><button class="on" data-a="tarz">Evet, tarzı bu</button><button data-a="mid" data-v="${mid}">Aralığa al (${esc(athVal(x.k, mid))})</button><button data-a="man">Ben ayarlayayım</button></div>
+      <input type="number" step="0.5" data-athn="${x.k}" value="${x.v}" style="display:none;margin-top:.4rem;width:120px"> <span class="note" data-athu="${x.k}" style="display:none">${L.u}</span></div>`; }).join('')}
+    <p class="note">Hiç esnemeyenler: baş ayak ucunu geçmez · top parmak uçlarından çıkar, bilek kapanır · destek eli itmez · zincir bacaktan kola.</p>`, `<button class="btn primary" id="athOk">Tamam</button>`);
+  const pick = {}; q.forEach(x => pick[x.k] = 'tarz');
+  document.querySelectorAll('[data-athq]').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => { g.querySelectorAll('button').forEach(z => z.classList.remove('on')); b.classList.add('on'); const k = g.dataset.athq; pick[k] = b.dataset.a; const show = b.dataset.a === 'man'; document.querySelector(`[data-athn="${k}"]`).style.display = show ? '' : 'none'; document.querySelector(`[data-athu="${k}"]`).style.display = show ? '' : 'none'; }));
+  $('#athOk').onclick = () => { const st = athStore(); for (const x of q) { const a = pick[x.k], R = x.R; let t = x.v, mode = 'tarz', lock = false;
+      if (a === 'tarz') t = clamp(x.v, R.lo - R.m, R.hi + R.m); else if (a === 'mid') { t = clamp(x.v, R.lo + R.m, R.hi - R.m); mode = 'onay'; } else { t = clamp(+document.querySelector(`[data-athn="${x.k}"]`).value || x.v, R.lo - 2 * R.m, R.hi + 2 * R.m); mode = 'manual'; lock = true; }
+      st.items[x.k] = { v: x.v, target: Math.round(t * 10) / 10, mode, lock, at: Date.now() }; x.tgt = st.items[x.k].target; x.cls = mode === 'tarz' ? 'tarz' : 'onay'; }
+    closeModal(); athApply(s, plan, false); athSave(plan); };
+}
+/* ---- tüm maddeler: koçun gördüğü / kilitlediği sayfa (menü: İdeal → Sporcunun ideali) ---- */
+const ATH_CLS = { tarz: ['kişisel tarz', 'ok'], onay: ['koç onayı', 'ok'], kilit: ['koç kilitledi', 'ok'], sor: ['onay bekliyor', 'warn'], sinir: ['sınıra çekildi · bulgu', 'warn'] };
+stanceModal = function () {
+  const s = session(); if (!s) return; const plan = athPlan(s), st = athStore(), o = st.opts || {};
+  const rows = plan.map(x => { const L = athLim(x.k), c = ATH_CLS[x.cls] || ['', '']; const lk = st.items[x.k] && st.items[x.k].lock; return `<tr><td>${esc(L.l)}</td><td><b>${x.v}</b> ${L.u}</td><td>${x.R.lo}…${x.R.hi}</td><td><input type="number" step="0.5" data-atht="${x.k}" value="${x.tgt}" style="width:70px"></td><td><span class="lv ${c[1]}">${c[0]}</span></td><td><label class="row" style="gap:4px"><input type="checkbox" data-athl="${x.k}" ${lk ? 'checked' : ''}>kilit</label></td></tr>`; }).join('');
+  const seg = (k, opts) => `<div class="seg" data-atho="${k}">${opts.map(([v, l]) => `<button data-v="${v}" class="${(o[k] || opts[0][0]) === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  openModal('Sporcunun ideali · ' + (player().name || ''), `<p class="note">İdeal, sporcunun formuna en yakın doğru formdur: aralık içindeki değerler kişisel tarz olarak benimsenir, dışındakiler sınıra çekilir ve bulgu olur. Bir değeri elle değiştirirsen o madde kilitlenir; program kilitli maddeye dokunmaz.${athAgeF() > 1 ? ` Yaş nedeniyle aralıklar %${Math.round((athAgeF() - 1) * 100)} geniş.` : ''}</p>
+    ${plan.length ? `<table class="dv" style="width:100%;font-size:13px"><tr><td>Madde</td><td>Sporcu</td><td>Aralık</td><td>İdeal</td><td>Durum</td><td></td></tr>${rows}</table>` : '<p>Bu oturumda ölçüm yok: SkillSet çekimi işlenince ideal kurulur.</p>'}
+    <div style="margin:.6rem 0"><b style="display:block;margin-bottom:.3rem">Dizler</b>${seg('knee', [['hiza', 'Ayak ucu hizasında'], ['ice', 'Çok hafif içe (en fazla 4°)']])}</div>
+    <div style="margin:.6rem 0"><b style="display:block;margin-bottom:.3rem">Serçe parmak (follow-through)</b>${seg('pinky', [['acik', 'Hafif açık'], ['kapali', 'Kapalı']])}</div>
+    <details><summary class="note">Kabul aralıklarını düzenle (tüm sporcular)</summary><table class="dv" style="width:100%;font-size:13px">${Object.keys(ATH_LIM0).map(k => { const L = athLim(k); return `<tr><td>${esc(L.l)}</td><td><input type="number" step="0.5" data-athlo="${k}" value="${L.lo}" style="width:64px"> … <input type="number" step="0.5" data-athhi="${k}" value="${L.hi}" style="width:64px"> ${L.u}</td></tr>`; }).join('')}</table><p class="note">Yetişkin aralıkları; genç sporcuda program otomatik genişletir.</p></details>`,
+    `<button class="btn" id="athReset">Kararları sıfırla</button><button class="btn primary" id="athSave">Uygula</button>`);
+  const pickO = {}; document.querySelectorAll('[data-atho]').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => { g.querySelectorAll('button').forEach(z => z.classList.remove('on')); b.classList.add('on'); pickO[g.dataset.atho] = b.dataset.v; }));
+  $('#athSave').onclick = () => { const st2 = athStore(); st2.opts = Object.assign({}, st2.opts, pickO); try { if (s.idealOpts) s.idealOpts.pinky = st2.opts.pinky || 'acik'; else s.idealOpts = { pinky: st2.opts.pinky || 'acik' }; } catch (e) { }
+    const lim = Object.assign({}, APP.settings.athLim); document.querySelectorAll('[data-athlo]').forEach(i => { const k = i.dataset.athlo, lo = +i.value, hi = +document.querySelector(`[data-athhi="${k}"]`).value; if (isFinite(lo) && isFinite(hi) && hi > lo && (lo !== ATH_LIM0[k].lo || hi !== ATH_LIM0[k].hi)) lim[k] = { lo, hi }; }); APP.settings.athLim = lim;
+    for (const x of plan) { const inp = document.querySelector(`[data-atht="${x.k}"]`), lk = document.querySelector(`[data-athl="${x.k}"]`).checked, t = +inp.value; const o2 = st2.items[x.k] || {}; if (lk || (isFinite(t) && Math.abs(t - x.tgt) > 0.05)) st2.items[x.k] = { v: x.v, target: isFinite(t) ? t : x.tgt, mode: 'manual', lock: true, at: Date.now() }; else if (o2.lock) { o2.lock = false; o2.mode = null; } }
+    closeModal(); athRun(s, true); };
+  $('#athReset').onclick = () => { const st2 = athStore(); st2.items = {}; closeModal(); athRun(s, true); };
+};
+idealPersonalize = function (s) { athRun(s, true); };
+idealReset = function (s) { if (s.idealBase) { s.ideal = deep(s.idealBase); delete s.athPlan; delete s.athV; delete s.idealAdj; try { Store.touch('session', s); persist(); bump(); } catch (e) { } toast('İdeal standart haline döndü (sporcu kararları saklı).'); } };
+/* ---- otomatik: yeni çekim gelince kur ve sor; oturum açılınca sessizce kur ---- */
+if (typeof ssMediaImport === 'function') { const _smiA = ssMediaImport; ssMediaImport = async function (ns, M) { await _smiA(ns, M); try { setTimeout(() => { if (session() && session().id === ns.id) athRun(ns, true); }, 400); } catch (e) { console.warn('sporcu ideali', e); } }; }
+if (typeof selectSession === 'function') { const _ssA = selectSession; selectSession = function (sid) { const r = _ssA.apply(this, arguments); try { const s = session(); if (s && s.cur && s.athV !== 1 && (s.legs || (s.cur.phases || []).some(q => Array.isArray(q.ball)))) athRun(s, false); } catch (e) { } return r; }; }
+setTimeout(() => { try { const s = session(); if (s && s.cur && s.athV !== 1 && (s.legs || (s.cur.phases || []).some(q => Array.isArray(q.ball)))) athRun(s, false); } catch (e) { console.warn('sporcu ideali', e); } }, 4200);
+/* ---- rapor: kişisel tarz kabul edilenler ve sınırda kalanlar ---- */
+function athCardHTML(s, level) {
+  const P = s.athPlan; if (!P || !P.length) return ''; const tz = P.filter(x => x.cls === 'tarz' || x.cls === 'onay' || x.cls === 'kilit'), sn = P.filter(x => x.cls === 'sinir'); if (!tz.length && !sn.length) return '';
+  if (level === 'veli') return tz.length ? `<div class="rr ok"><div class="rrh"><b>Kişisel tarz</b><span>doğru kabul</span></div><p>${esc(player().name || 'Sporcu')} için ideal, kendi formuna en yakın doğru form olarak çizildi: ${esc(tz.map(x => athLim(x.k).l.split(' (')[0].toLocaleLowerCase('tr-TR')).join(', '))} onun kişisel tarzı ve hata sayılmaz.</p></div>` : '';
+  return `<div class="rr ${sn.length ? 'warn' : 'ok'}"><div class="rrh"><b>Sporcunun ideali</b><span>en az değişiklik</span></div>${tz.length ? `<p><b>Kişisel tarz (doğru kabul):</b> ${esc(tz.map(x => athVal(x.k, x.v)).join(' · '))}</p>` : ''}${sn.length ? `<p class="lv-warn"><b>Sınırda:</b> ${esc(sn.map(x => `${athVal(x.k, x.v)} → ideal: ${athVal(x.k, x.tgt)}`).join(' · '))}</p>` : ''}<p class="note">Kişisel tarz maddeleri raporda hata sayılmaz; düzeltme yalnız sınır dışı farklar ve kusurlar için önerilir.</p></div>`;
+}
+if (typeof realIssueCards === 'function') { const _ricA = realIssueCards; realIssueCards = function (s, list, opt = {}) { const h = _ricA(s, list, opt); let c = ''; try { c = athCardHTML(s, opt.level); } catch (e) { console.warn('sporcu ideali kartı', e); } return c ? (h ? h.replace('</h2>', '</h2>' + c) : '<h2>Sapmalar · gerçek görüntü ve referans</h2>' + c) : h; }; }
+/* eski duruş notu: sporcu ideali kartı yerine geçer */
+if (typeof idealAdjNote === 'function') { const _ian = idealAdjNote; idealAdjNote = function (s) { const a = s && s.idealAdj; if (!a || a.type === 'sporcu' || !STANCE_T[a.type] && a.type !== 'oto') return ''; try { return _ian(s); } catch (e) { return ''; } }; }
+
+/* video birleşince (ayak arası, öndeki ayak, top yeri ölçülür) ideali yeniden kur; yeni madde varsa sor */
+if (typeof fuseSession === 'function') { const _fsA = fuseSession; fuseSession = function (s) { const r = _fsA.apply(this, arguments); try { const n0 = (s.athPlan || []).length, n1 = Object.keys(athMeasure(s)).length; if (n1 > n0) setTimeout(() => { try { athRun(s, session() === s && !document.querySelector('#modal.show')); } catch (e) { } }, 300); } catch (e) { } return r; }; }
 
 
 /* ===== SkillSet (giriş): aynı programın içinde, kendi kapsamında ===== */
