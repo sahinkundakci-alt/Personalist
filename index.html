@@ -914,6 +914,23 @@ select.tin{width:auto;min-width:8rem}
 #ssRoot .ksl output{text-align:right;color:var(--am);font-variant-numeric:tabular-nums}
 #ssRoot .bwd{margin-top:.4rem}
 #ssRoot .bwd summary{cursor:pointer;color:var(--am);font-size:.88rem}
+#ssRoot #bkPanel{position:fixed;inset:0;z-index:60;background:rgba(5,7,10,.82);overflow:auto;padding:12px}
+#ssRoot #bkPanel .bkbox{max-width:860px;margin:0 auto;background:var(--bg,#0f1317);border:1px solid var(--ln2,#2a333d);border-radius:14px;padding:10px}
+#ssRoot #bkPanel .bkhd{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+#ssRoot #bkPanel .bkhd .note{flex:1}
+#ssRoot #bkPanel .bkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+#ssRoot #bkPanel .bkslot{border:1px solid var(--ln2,#2a333d);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;font-size:.85rem}
+#ssRoot #bkPanel .bkslot.ok{border-color:#3ccf7a}
+#ssRoot #bkPanel .bkslot.miss em{color:#ffb347;font-style:normal;font-size:.78rem}
+#ssRoot #bkPanel .bkslot img{width:100%;height:110px;object-fit:contain;background:#000;border-radius:6px}
+#ssRoot #bkPanel .bkit{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--ln2,#2a333d)}
+#ssRoot #bkPanel .bkit.spare{opacity:.55}
+#ssRoot #bkPanel .bkit img,#ssRoot #bkPanel .bkph{width:64px;height:64px;object-fit:cover;border-radius:6px;background:#000;display:grid;place-items:center;flex:0 0 auto}
+#ssRoot #bkPanel .bkmeta{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+#ssRoot #bkPanel .bkmeta select{max-width:220px}
+#ssRoot #bkPanel .bkask{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--ln2,#2a333d)}
+#ssRoot #bkPanel .bkask img{width:96px;height:96px;object-fit:contain;background:#000;border-radius:8px}
+#ssRoot #bkPanel .bkft{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:flex-end;margin-top:8px}
 #ssRoot{position:fixed;inset:0;z-index:600;overflow:auto;-webkit-overflow-scrolling:touch;background:var(--bg);color:var(--tx)}#ssRoot[hidden]{display:none}
 #ssRoot .ssbar{top:0}#ssRoot .ssx{border:1px solid var(--ln2);background:var(--pn2);color:var(--tx);border-radius:7px;padding:.45rem .7rem;font-weight:700;min-height:40px}
 #ssBack{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:700;border-radius:999px;padding:.7rem 1.1rem;font-weight:800;background:var(--am);color:#120c04;border:0;box-shadow:0 6px 20px rgba(0,0,0,.45)}#ssBack[hidden]{display:none}
@@ -13259,7 +13276,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.26';
+const APP_VER = '9.27';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -16014,6 +16031,114 @@ async function ssSend() {
 }
 if (typeof render === 'function') { const _rS = render; render = function () { const r = _rS.apply(this, arguments); try { const t = document.getElementById('tabs'); if (t && !t.querySelector('[data-sssend]') && ssHasRaw()) t.insertAdjacentHTML('beforeend', `<button data-sssend style="margin-left:auto;background:#f5a623;color:#15171b;font-weight:700">📤 ${L('Tablete gönder', 'Send to tablet')}</button>`); } catch (e) { } return r; }; }
 document.addEventListener('click', e => { if (e.target.closest('[data-sssend]')) ssSend(); });
+
+/* ===== 📥 Hepsini ekle: farklı açılardan video ve fotoğrafları tek seferde ver, program yerlerine koysun =====
+   Her dosyada birkaç karede iskelet: omuz genişliği / gövde boyu → yan mı, ön/arka mı; yüz görünürlüğü → ön mü arka mı;
+   el başın üstüne çıkıyorsa şut videosu; kollar iki yana açıksa T-duruşu; kişi yoksa yakın çekim (el / ayak / topuk / tutuş) → sorulur.
+   Emin olunan yerleşir, emin olunmayan tek dokunuşla sorulur. Yan + ön şut videoları sesle de eşitlenip hareket eşleşmesi doğrulanır. */
+const BK = { items: [], open: false, fps: null, sync: null };
+const BK_STEP = { front: ['Postür · önden', '🧍'], side: ['Postür · yandan', '🧍'], back: ['Postür · arkadan', '🧍'], shot: ['Şut · yandan', '🏀'], shotF: ['Şut · önden', '🏀'] };
+const BK_TOOL = { tpose: ['T-duruşu (kulaç)', '🤸'], hand: ['El (A4)', '✋'], footR: ['Ayak izi · sağ', '🦶'], footL: ['Ayak izi · sol', '🦶'], heelR: ['Topuk · sağ', '🦶'], heelL: ['Topuk · sol', '🦶'], gripB: ['Tutuş · arkadan', '🏀'], gripS: ['Tutuş · yandan', '🏀'] };
+const bkLab = k => (BK_STEP[k] || BK_TOOL[k] || ['Kullanma', '✕'])[0];
+const bkKind = f => /^image/.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name) ? 'image' : 'video';
+async function bkFrames(f, kind) {
+  const url = URL.createObjectURL(f);
+  if (kind === 'image') { const im = new Image(); im.src = url; await im.decode(); return { srcs: [im], w: im.naturalWidth, h: im.naturalHeight, thumb: bkThumb(im, im.naturalWidth, im.naturalHeight), url }; }
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+  await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('video')); setTimeout(() => rej(new Error('timeout')), 15000); });
+  if (!v.videoWidth) throw new Error('codec'); const D = isFinite(v.duration) ? v.duration : 3, out = [];
+  for (const q of [0.06, 0.16, 0.28, 0.4, 0.52, 0.64, 0.76, 0.88]) { await seekTo(v, D * q); const c = document.createElement('canvas'); const s = Math.min(1, 640 / v.videoWidth); c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); out.push(c); }
+  return { srcs: out, w: out[0].width, h: out[0].height, thumb: bkThumb(out[2], out[2].width, out[2].height), url, dur: D, vEl: v };
+}
+function bkThumb(src, w, h) { const c = document.createElement('canvas'), s = 140 / Math.max(w, h); c.width = Math.round(w * s); c.height = Math.round(h * s); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.7); }
+function bkWhite(src) { try { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d'); g.drawImage(src, 0, 0, 64, 64); const d = g.getImageData(0, 0, 64, 64).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 200 && d[i + 2] > 195) n++; return n / 4096; } catch (e) { return 0; } }
+/* yüz mü saç mı: burun çevresinde ten rengi oranı (arkadan bakışta saç görünür) */
+function bkSkin(src, cx, cy, rad) { try { const c = document.createElement('canvas'); c.width = 24; c.height = 24; const g = c.getContext('2d'); g.drawImage(src, cx - rad, cy - rad, rad * 2, rad * 2, 0, 0, 24, 24); const d = g.getImageData(0, 0, 24, 24).data; let n = 0;
+  for (let i = 0; i < d.length; i += 4) { const R = d[i], G = d[i + 1], B = d[i + 2]; if (R > 95 && G > 40 && B > 20 && R > G && R > B && R - Math.min(G, B) > 15 && Math.abs(R - G) > 12) n++; } return n / 576; } catch (e) { return null; } }
+function bkPose(r, w, h, src) {
+  if (!r) return null; const L = r.L, P = i => [L[i * 4] * w, L[i * 4 + 1] * h], V = i => L[i * 4 + 3];
+  const sh = [P(11), P(12)], hp = [P(23), P(24)], shM = [(sh[0][0] + sh[1][0]) / 2, (sh[0][1] + sh[1][1]) / 2], hpM = [(hp[0][0] + hp[1][0]) / 2, (hp[0][1] + hp[1][1]) / 2];
+  const sw = Math.abs(sh[0][0] - sh[1][0]), th = Math.hypot(shM[0] - hpM[0], shM[1] - hpM[1]) || 1, face = (V(0) + V(2) + V(5)) / 3, nose = P(0);
+  const full = V(27) > 0.35 && V(28) > 0.35 && V(11) > 0.5 && V(12) > 0.5, wr = [P(15), P(16)];
+  const ew = Math.max(Math.abs(P(7)[0] - P(8)[0]), sw * 0.35), sk = src ? bkSkin(src, nose[0] * (src.width || src.naturalWidth) / w, nose[1] * (src.height || src.naturalHeight) / h, ew * 0.45 * (src.width || src.naturalWidth) / w) : null;
+  const upHi = Math.min(wr[0][1], wr[1][1]) < shM[1] - 0.55 * th;
+  return { sk, upHi, r: sw / th, face, full, up: Math.min(wr[0][1], wr[1][1]) < nose[1] && (V(15) > 0.4 || V(16) > 0.4), tpose: Math.abs(wr[0][0] - wr[1][0]) > 2.1 * sw && Math.abs(wr[0][1] - shM[1]) < 0.4 * th && Math.abs(wr[1][1] - shM[1]) < 0.4 * th, mirror: P(12)[0] < P(11)[0] };
+}
+const bkMed = a => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+async function bkClassify(it) {
+  const pl = await mpGet('IMAGE'); const Q = it.fr.srcs.map(s => { try { return bkPose(mpRec(pl.detect(s)), it.fr.w, it.fr.h, s); } catch (e) { return null; } }).filter(Boolean);
+  const view = () => { const r = bkMed(Q.map(q => q.r)), fc = bkMed(Q.map(q => q.face)); if (r < 0.32) return ['side', 0.9]; if (r < 0.45) return ['side', 0.55];
+    const sk = bkMed(Q.map(q => q.sk).filter(x => x != null)); /* ten oranı: yüz görünüyorsa yüksek, arkadan saç görünür */
+    if (sk > 0.28 && fc > 0.5) return ['front', r > 0.55 ? 0.9 : 0.7]; if (sk < 0.12) return ['back', r > 0.55 ? 0.85 : 0.65]; return [sk >= 0.2 ? 'front' : 'back', 0.5]; };
+  if (it.kind === 'video') { if (!Q.length) return { k: null, conf: 0, why: 'kişi bulunamadı' }; const shot = Q.filter(q => q.up || q.upHi).length >= 1; const [v, c] = view();
+    if (shot) return v === 'side' ? { k: 'shot', conf: c, why: 'el başın üstüne çıkıyor · yandan' } : { k: 'shotF', conf: v === 'front' ? c : 0.4, why: 'şut videosu · ' + (v === 'front' ? 'önden' : 'arkadan çekilmiş (ön şut adımına mı?)') };
+    return { k: v, conf: c * 0.9, why: 'ayakta duruş videosu' }; }
+  const q = Q[0]; if (!q || !q.full) { const w = bkWhite(it.fr.srcs[0]); return { k: w > 0.22 ? 'hand' : null, conf: 0.3, why: w > 0.22 ? 'beyaz kâğıt var (A4?)' : 'yakın çekim' }; }
+  if (q.tpose) return { k: 'tpose', conf: 0.85, why: 'kollar iki yana açık' }; const [v, c] = view(); return { k: v, conf: c, why: 'tam boy duruş' };
+}
+/* aynı adıma iki dosya: en uzun / en büyük olan seçilir, diğeri yedek */
+function bkResolve() { const by = {}; for (const it of BK.items) { if (!it.k || !BK_STEP[it.k]) continue; (by[it.k] = by[it.k] || []).push(it); }
+  for (const k in by) { const L = by[k].sort((a, b) => ((b.conf || 0) >= 0.6) - ((a.conf || 0) >= 0.6) || (b.fr.dur || 0) - (a.fr.dur || 0) || b.fr.w * b.fr.h - a.fr.w * a.fr.h); L.forEach((it, i) => it.spare = i > 0); } }
+/* ses ile eşitleme: iki videodaki en sert ses (top sekmesi / el çırpma) */
+async function bkAudioPeak(file) { try { const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC(); const buf = await ac.decodeAudioData(await file.arrayBuffer()); const d = buf.getChannelData(0), sr = buf.sampleRate, win = Math.round(sr * 0.01); let best = 0, bt = null, prev = 0;
+    for (let i = 0; i + win < d.length; i += win) { let e = 0; for (let j = 0; j < win; j++) e += d[i + j] * d[i + j]; e = Math.sqrt(e / win); const on = e - prev; prev = e * 0.7 + prev * 0.3; if (on > best) { best = on; bt = i / sr; } } try { ac.close(); } catch (e) { } return best > 0.02 ? bt : null; } catch (e) { return null; } }
+async function bkSync() { const S = BK.items.find(i => i.k === 'shot' && !i.spare), F = BK.items.find(i => i.k === 'shotF' && !i.spare); BK.sync = null; if (!S || !F) return;
+  const a = await bkAudioPeak(S.f), b = await bkAudioPeak(F.f); if (a == null || b == null) { BK.sync = { ok: null, txt: 'Videolarda belirgin ses yok; eşitleme hareketle (bırakış anı) yapılacak.' }; return; } BK.sync = { off: a - b, a, b }; }
+function bkCheckSync() { try { if (!BK.sync || BK.sync.off == null) return; const S = SS.media.shot, F = SS.media.shotF; if (!S || !F || !S.res || !F.res) return; const fs = S.ts.factor || 1, ff = F.ts.factor || 1;
+    const mot = (S.res.s.tr[S.res.on] - F.res.s.tr[F.res.on]) / 1000, audR = BK.sync.a / fs - BK.sync.b / ff; const d = Math.abs(mot - audR) * 1000;
+    BK.sync.txt = d < 120 ? `İki kamera eşleşmesi doğrulandı: ses ile hareket arasında ${Math.round(d)} ms fark.` : `Dikkat: ses ile hareket ${Math.round(d)} ms farklı. Ön video başka bir şuta ait olabilir; kontrol et.`; BK.sync.ok = d < 120; } catch (e) { } }
+/* ---- akış ---- */
+async function bkAdd(files) {
+  BK.open = true; for (const f of files) BK.items.push({ id: Math.random().toString(36).slice(2, 8), f, kind: bkKind(f), st: 'wait' }); bkRender();
+  for (const it of BK.items.filter(x => x.st === 'wait')) { it.st = 'run'; bkRender(); try { it.fr = await bkFrames(it.f, it.kind); const c = await bkClassify(it); Object.assign(it, c, { st: 'ok', ask: c.conf < 0.6 }); }
+    catch (e) { it.st = 'err'; it.err = /codec|video/.test(e.message) ? 'Bu video bu cihazda açılamıyor.' : /hei/i.test(it.f.name) ? 'HEIC fotoğraf açılamadı (JPG olarak paylaş).' : 'Dosya açılamadı.'; } bkRender(); }
+  bkResolve(); await bkSync();
+  /* şut videolarının dosya fps'i: 200+ → 240, 100+ → 120; 30/60 ise ağır çekim mi normal mi koça sorulur */
+  try { for (const it of BK.items.filter(i => i.st === 'ok' && /^shot/.test(i.k || '') && i.fr.vEl && !i.cfps)) it.cfps = await probeFps(it.fr.vEl); const F = BK.items.filter(i => i.cfps).map(i => i.cfps); if (F.length && !BK.fpsSet) { const mx = Math.max(...F); BK.fps = mx >= 200 ? '240' : mx >= 100 ? '120' : null; BK.fileFps = Math.round(mx); } } catch (e) { }
+  bkRender();
+}
+function bkOpts(it) { const S = Object.keys(BK_STEP).filter(k => stepsOf().includes(k) || k === 'back'), T = Object.keys(BK_TOOL); return `<option value="">✕ Kullanma</option>${S.map(k => `<option value="${k}" ${it.k === k ? 'selected' : ''}>${bkLab(k)}</option>`).join('')}<optgroup label="Ölçüm fotoğrafları">${T.map(k => `<option value="${k}" ${it.k === k ? 'selected' : ''}>${bkLab(k)}</option>`).join('')}</optgroup>`; }
+function bkRender() {
+  let P = document.getElementById('bkPanel'); if (!BK.open) { if (P) P.remove(); return; } const root = document.getElementById('ssRoot') || document.body;
+  if (!P) { P = document.createElement('div'); P.id = 'bkPanel'; root.appendChild(P); }
+  const its = BK.items, busy = its.some(i => i.st === 'wait' || i.st === 'run'), ask = its.filter(i => i.st === 'ok' && i.ask && !i.spare);
+  const placed = k => its.find(i => i.k === k && !i.spare && i.st === 'ok'), steps = ['front', 'side', 'back', 'shot', 'shotF'].filter(k => STEPS[k] && (stepsOf().includes(k) || k === 'back'));
+  const card = it => `<div class="bkit ${it.spare ? 'spare' : ''}" data-bk="${it.id}">${it.fr ? `<img src="${it.fr.thumb}">` : `<div class="bkph">${it.st === 'err' ? '!' : '…'}</div>`}<div class="bkmeta"><b>${esc(it.f.name.slice(0, 26))}</b><span class="note">${it.st === 'err' ? esc(it.err) : it.st === 'ok' ? esc(it.why || '') + (it.spare ? ' · yedek' : '') : 'inceleniyor…'}</span>${it.st === 'ok' ? `<select data-bks="${it.id}">${bkOpts(it)}</select>` : ''}</div></div>`;
+  const askC = it => `<div class="bkask" data-bk="${it.id}"><img src="${it.fr.thumb}"><div><b>Bu ${it.kind === 'video' ? 'video' : 'fotoğraf'} ne?</b><div class="chips">${(it.kind === 'video' ? ['shot', 'shotF', 'side', 'front', 'back'] : (it.k && BK_STEP[it.k]) ? ['front', 'side', 'back', 'tpose'] : ['hand', 'footR', 'footL', 'heelR', 'heelL', 'gripB', 'gripS']).map(k => `<button class="btn sm ${it.k === k ? 'pri' : ''}" data-bka="${it.id}:${k}">${(BK_STEP[k] || BK_TOOL[k])[1]} ${bkLab(k)}</button>`).join('')}<button class="btn sm" data-bka="${it.id}:">✕ Kullanma</button></div></div></div>`;
+  P.innerHTML = `<div class="bkbox"><div class="bkhd"><b>📥 Hepsini ekle</b><span class="note">${its.length} dosya${busy ? ' · inceleniyor…' : ''}</span><button class="btn sm" data-bkx>Kapat</button></div>
+    ${ask.length ? `<div class="card" style="border-color:var(--am)"><h3>Emin olamadıklarım · ${ask.length}</h3>${ask.map(askC).join('')}</div>` : ''}
+    <div class="card"><h3>Adımlar</h3><div class="bkgrid">${steps.map(k => { const it = placed(k); return `<div class="bkslot ${it ? 'ok' : 'miss'}"><span>${BK_STEP[k][1]} ${bkLab(k)}</span>${it ? `<img src="${it.fr.thumb}">` : `<em>${k === 'shotF' ? 'yok · yandan tek video ile devam' : k === 'back' ? 'yok (isteğe bağlı)' : 'eksik'}</em>`}</div>`; }).join('')}</div>
+      ${its.some(i => BK_TOOL[i.k] && i.st === 'ok') ? `<p class="note" style="margin-top:.5rem">Ölçüm fotoğrafları: ${its.filter(i => BK_TOOL[i.k] && i.st === 'ok').map(i => `${BK_TOOL[i.k][1]} ${bkLab(i.k)}`).join(' · ')} — işlemden sonra noktaları işaretlemen için sırayla açılır.</p>` : ''}
+      ${BK.sync && BK.sync.txt ? `<p class="note">${esc(BK.sync.txt)}</p>` : BK.sync && BK.sync.off != null ? '<p class="note">Yan ve ön şut videoları sesle eşleştirildi; işlemden sonra hareketle doğrulanacak.</p>' : ''}</div>
+    <div class="card"><h3>Dosyalar</h3>${its.map(card).join('')}</div>
+    <div class="bkft"><span class="note">${BK.fileFps ? `Şut videoları dosyada ${BK.fileFps} fps${BK.fileFps < 100 ? ' — iPhone ağır çekimi mi (yavaşlatılmış dosya) yoksa normal çekim mi?' : ''}` : 'Şut videoları nasıl çekildi?'}</span><div class="seg">${[['240', '240 fps'], ['120', '120 fps'], ['n', 'Normal']].map(([v, l]) => `<button class="${BK.fps === v ? 'on' : ''}" data-bkf="${v}">${l}</button>`).join('')}</div><button class="btn sm" data-bkmore>＋ Dosya ekle</button><button class="btn pri" data-bkgo ${busy || ask.length || (!BK.fps && its.some(i => /^shot/.test(i.k || '') && !i.spare)) ? 'disabled' : ''}>${ask.length ? 'Önce soruları cevapla' : !BK.fps && its.some(i => /^shot/.test(i.k || '') && !i.spare) ? 'Çekim hızını seç' : 'İşle'}</button></div></div>`;
+}
+async function bkGo() {
+  const L2 = BK.items.filter(i => i.st === 'ok' && i.k && !i.spare); SS._fps = SS._fps || {};
+  for (const it of L2.filter(i => BK_STEP[i.k])) { if (/^shot/.test(it.k)) SS._fps[it.k] = BK.fps || 'n'; else if (it.kind === 'video') SS._fps[it.k] = 'n'; }
+  BK.open = false; bkRender(); SS.tab = 'cap'; render(); let n = 0;
+  for (const it of L2.filter(i => BK_STEP[i.k])) { try { await loadMedia(it.k, it.f); n++; } catch (e) { console.warn('toplu', e); } }
+  bkCheckSync(); BK.tools = L2.filter(i => BK_TOOL[i.k]);
+  toast(`${n} çekim yerine kondu ve işlendi.${BK.sync && BK.sync.txt ? ' ' + BK.sync.txt : ''}${BK.tools.length ? ` ${BK.tools.length} ölçüm fotoğrafı sırada.` : ''}`, 6000); render();
+}
+/* ölçüm fotoğrafını ilgili aracın içine hazır yükle */
+function bkTool(it) { if (typeof openCapture !== 'function') return; const ok = SS.ath.pid && mainPlayers().some(p => p.id === SS.ath.pid); if (!ok) { toast('Önce sporcuyu seç ya da sonuçları bir kez aktar.'); return; }
+  APP.cur.pid = SS.ath.pid; try { const p = mainPlayers().find(x => x.id === SS.ath.pid); if (p.sessions && p.sessions.length && typeof selectSession === 'function') selectSession(p.sessions[p.sessions.length - 1].id); } catch (e) { }
+  if (typeof ssAway === 'function') ssAway(); CAP.type = it.k; openCapture(); setTimeout(() => { try { const inp = document.getElementById('capFile'), dt = new DataTransfer(); dt.items.add(it.f); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); it.used = true; } catch (e) { toast('Fotoğrafı araçta "Seç" ile aç.'); } }, 350); }
+document.addEventListener('click', e => { const t = e.target; if (!t.closest) return;
+  if (t.closest('[data-bkadd]') || t.closest('[data-bkmore]')) { const i = document.getElementById('bkFile'); if (i) { i.value = ''; i.click(); } return; }
+  if (t.closest('[data-bkx]')) { BK.open = false; bkRender(); return; }
+  const f = t.closest('[data-bkf]'); if (f) { BK.fps = f.dataset.bkf; BK.fpsSet = true; bkRender(); return; }
+  if (t.closest('[data-bkgo]')) { bkGo(); return; }
+  const a = t.closest('[data-bka]'); if (a) { const [id, k] = a.dataset.bka.split(':'); const it = BK.items.find(x => x.id === id); if (it) { it.k = k || null; it.ask = false; it.conf = 1; bkResolve(); bkRender(); } return; }
+  const tb = t.closest('[data-bktool]'); if (tb) { const it = (BK.tools || []).find(x => x.id === tb.dataset.bktool); if (it) bkTool(it); return; }
+});
+document.addEventListener('change', e => { const s = e.target.closest && e.target.closest('[data-bks]'); if (s) { const it = BK.items.find(x => x.id === s.dataset.bks); if (it) { it.k = s.value || null; it.ask = false; bkResolve(); bkRender(); } return; }
+  if (e.target.id === 'bkFile' && e.target.files.length) bkAdd([...e.target.files]); });
+/* kurulum sekmesinin en üstüne düğme; çekim sekmesinde sıradaki ölçüm fotoğrafları */
+const _shB = setupHTML; setupHTML = function () { return `<div class="card" style="border-color:var(--am)"><h3>📥 ${L('Hepsini ekle', 'Add everything')}</h3><p class="note">${L('Telefonun kendi kamerasıyla çektiğin bütün video ve fotoğrafları tek seferde seç; program açıyı ve ne olduğunu anlayıp her birini doğru adıma koyar. Emin olamadığını sorar.', 'Pick all videos and photos at once; the program sorts them into the right steps and asks when unsure.')}</p><button class="btn pri" data-bkadd>📥 ${L('Dosyaları seç', 'Choose files')}</button><input type="file" id="bkFile" accept="image/*,video/*" multiple hidden></div>` + _shB(); };
+const _chB = capHTML; capHTML = function () { const T = (BK.tools || []).filter(i => !i.used); return (T.length ? `<div class="card" style="border-color:var(--am)"><h3>📐 Sıradaki ölçüm fotoğrafları</h3><div class="chips">${T.map(i => `<button class="btn sm" data-bktool="${i.id}">${BK_TOOL[i.k][1]} ${bkLab(i.k)}</button>`).join('')}</div><p class="note">Dokununca araç fotoğraf yüklenmiş olarak açılır; noktaları işaretle, "← SkillSet" ile dön.</p></div>` : '') + _chB(); };
+try { window.__BK = BK; } catch (e) { }
 
   ['click', 'input', 'change', 'keydown', 'keyup', 'pointerdown'].forEach(t => ROOT.addEventListener(t, e => e.stopPropagation()));
   const api = { SS, started: false, start() { ssLoad(); render(); api.started = true; }, render() { render(); }, usePlayer(pid) { if (typeof SS_API !== 'undefined') SS_API.usePlayer(pid); }, loadMedia: (k, f) => loadMedia(k, f), twinSample: () => twinSample(), rawRestore: (r, f) => ssRawRestore(r, f) };
