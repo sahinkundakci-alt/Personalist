@@ -1,1 +1,1 @@
-{"v": "9.25", "notes": "ODAK küçük penceresinin kendi kendine büyümesi düzeltildi"}
+{"v": "9.26", "notes": "Kişi seçimi: SkillSet çekime başlarken, kod/.ppz yüklerken ve üst menüde Seç (isim + oturum tarihleri) / Yeni kişi. Koddaki isim kayıtlıysa o kişiye, değilse yeni kişiye eklenir."}

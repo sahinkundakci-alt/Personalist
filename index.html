@@ -821,6 +821,9 @@ select.tin{width:auto;min-width:8rem}
 .cpOn .card>h3,.cpOn .card>h2{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
 .cpOn .cpinfo{width:1.6rem;height:1.6rem;border-radius:50%;border:1px solid var(--ln);background:transparent;color:var(--mt);font-size:.9rem;padding:0;line-height:1}
 .cpOn .cpacts{margin-left:auto;display:flex;gap:.3rem}.cpOn .cpacts button{font-size:.72rem;padding:.25rem .5rem}
+.pplrow{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;padding:.4rem 0;border-bottom:1px solid var(--ln)}
+.pplname{font:600 1rem Barlow,Arial;padding:.35rem .6rem;border-radius:8px;border:1px solid var(--ln);background:transparent;color:inherit;min-width:10rem;text-align:left}
+.ppldates{display:flex;flex-wrap:wrap;gap:.3rem}.ppldates button{font:500 .8rem Barlow,Arial;padding:.25rem .5rem;border-radius:12px;border:1px solid var(--ln);background:#151b22;color:inherit}
 
 #ssRoot{min-height:100vh;overflow-x:clip}
 #ssRoot .ssbar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.6rem max(.8rem,env(safe-area-inset-left));background:var(--pn);border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:20}
@@ -12753,7 +12756,7 @@ async function ppzImport(f) {
     const files = {}; for (const st of head.raw.steps || []) { const b = get(st.i); files[st.k] = new File([b], st.name || st.k, { type: st.type || b.type || '' }); }
     const nv = (head.raw.steps || []).filter(s => s.kind !== 'image').length, nf = (head.raw.steps || []).length - nv, n3 = head.raw.r360 ? (head.raw.r360.body || []).length + (head.raw.r360.head || []).length : 0;
     openModal('Ham çekimler geldi', `<p>${esc((head.raw.ath && head.raw.ath.name) || head.players[0].name || '')}: <b>${nv}</b> video, <b>${nf}</b> fotoğraf${n3 ? `, <b>${n3}</b> açılı 360 çekim` : ''}.</p><p class="note">Şimdi işlenirse SkillSet açılır, her çekim kendi adımına yerleşir ve iskelet bu cihazda çıkarılır (videolar orijinal kalite ve fps bilgisiyle).</p>`, `<button class="btn" id="mCancel">Sonra</button><button class="btn pri" id="ppzRawGo">Şimdi işle</button>`);
-    const go = document.getElementById('ppzRawGo'); if (go) go.onclick = async () => { closeModal(); ssOpen(); await new Promise(r => setTimeout(r, 600)); const n = await SSAPP.rawRestore(head.raw, files); toast(`${n} çekim SkillSet'e yerleşti ve işlendi.`); };
+    const go = document.getElementById('ppzRawGo'); if (go) go.onclick = async () => { closeModal(); APP._ssRaw = true; ssOpen(); await new Promise(r => setTimeout(r, 600)); const n = await SSAPP.rawRestore(head.raw, files); toast(`${n} çekim SkillSet'e yerleşti ve işlendi.`); };
     const c = document.getElementById('mCancel'); if (c) c.onclick = () => closeModal();
   }
 }
@@ -13256,7 +13259,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.25';
+const APP_VER = '9.26';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -13434,7 +13437,7 @@ if (typeof navTree === 'function') { const _ntM = navTree; navTree = function ()
   const used = new Set(), take = (id, t, grp) => { const it = all[id]; if (!it || used.has(id)) return null; used.add(id); return Object.assign({}, it, { t: t || it.t, grp: grp || '' }); }, L = a => a.filter(Boolean);
   const plName = (T.find(x => x.k === 'pl') || {}).t || 'Sporcu';
   const cek = { k: 'cek', ic: '🎥', t: 'Çekim', items: L([take('ss.open', '🎥 SkillSet çekimi'), take('in.code', '📋 Kod / yedek yükle'), take('in.fr', '🎞 Kare Kare (evre fotoğrafları)'), take('ss.track', '🧍 3B hareket izleyici'), take('pl.tst', '📏 Test ölçüm')]) };
-  const pl = { k: 'pl', ic: '👤', t: plName, items: L([take('pl.prof', 'Profil (ölçüler, yaş, kuvvet)'), take('pl.pos', 'Postür ve basış'), take('pl.scene', '🧍 Postür sahnesi'), take('in.capc', 'El ve ayak ölçüleri'), take('pl.ses', 'Oturumlar')]) };
+  const pl = { k: 'pl', ic: '👤', t: plName, items: L([{ id: 'pl.new', t: '＋ Yeni oyuncu', grp: '', go: { fn: () => pickPerson({ title: 'Yeni oyuncu', startNew: true }, () => { fillHeader(); try { refreshTab(); } catch (e) { } }) } }, { id: 'pl.pick', t: '⇄ Oyuncu / oturum seç', grp: '', go: { fn: () => pickPerson({ title: 'Oyuncu seç' }, r => { APP.cur.pid = r.pid; const p = player(); selectSession(r.sid || p.sessions[p.sessions.length - 1].id); fillHeader(); }) } }, take('pl.prof', 'Profil (ölçüler, yaş, kuvvet)'), take('pl.pos', 'Postür ve basış'), take('pl.scene', '🧍 Postür sahnesi'), take('in.capc', 'El ve ayak ölçüleri'), take('pl.ses', 'Oturumlar')]) };
   const IG = 'İnce ayar';
   const ref = { k: 'ref', ic: '★', t: 'İdeal', items: L([take('ref.pers', '🧬 Sporcunun ideali (program belirler)'), take('ref.real', '🎥 Gerçek referans videosu'), take('ref.mod', 'Modül ve mesafe', IG), take('ref.tpl', 'Şablon seç / kaydet', IG), take('ref.list', 'İdeal evre listesi', IG),
     ...Object.keys(all).filter(id => /^ideal\.p\d+$/.test(id)).map(id => take(id, null, IG)), take('ref.grip', null, IG), take('ref.foot', null, IG), take('ref.ball', null, IG), take('ref.obs', null, IG)]) };
@@ -13571,7 +13574,7 @@ if (typeof fuseSession === 'function') { const _fsA = fuseSession; fuseSession =
    Türkçe karaktersiz yazım, gündelik kelimeler, eski adlar, oyuncu ve oturumlar. */
 const srN = t => String(t || '').toLocaleLowerCase('tr-TR').replace(/[çğıiöşüâîû]/g, c => ({ ç: 'c', ğ: 'g', ı: 'i', i: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' })[c] || c).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const SR_SYN = {
-  'ss.open': 'video cekim kamera kayit skillset film cek 360', 'in.code': 'kod yukle ppfa json ice aktar yedek dosya ppz iphone telegram', 'in.fr': 'foto fotograf resim kare evre fotograflari hizala',
+  'pl.new': 'yeni oyuncu yeni kisi sporcu ekle olustur', 'pl.pick': 'oyuncu sec oturum sec kisi degistir tarih', 'ss.open': 'video cekim kamera kayit skillset film cek 360', 'in.code': 'kod yukle ppfa json ice aktar yedek dosya ppz iphone telegram', 'in.fr': 'foto fotograf resim kare evre fotograflari hizala',
   'ss.track': 'gercek hareket 3b izleyici kare kare oynat', 'pl.tst': 'test olcum kuvvet testi', 'pl.prof': 'profil boy kilo yas olcu vucut kas kuvvet kulac el',
   'pl.pos': 'postur basis ayak diz q acisi omuz taban', 'pl.scene': 'postur sahnesi duruslar', 'in.capc': 'el ayak olculeri ayak izi topuk a4 cekim sonuclari', 'pl.ses': 'oturum oturumlar seans',
   'ref.pers': 'ideal ayarlari sporcunun ideali kisisel tarz durus govde acisi ayak onde serce diz uyarla', 'ref.real': 'referans video gercek referans', 'ref.mod': 'modul mesafe serbest atis orta uc',
@@ -13703,6 +13706,59 @@ document.addEventListener('focusout', e => { const inp = e.target; if (!(inp && 
 if (typeof refreshTab === 'function') { const _rtC = refreshTab; refreshTab = function () { const r = _rtC.apply(this, arguments); try { compactify($('#tabbody')); } catch (e) { console.warn('kompakt', e); } return r; }; }
 if (typeof openModal === 'function') { const _omC = openModal; openModal = function () { const r = _omC.apply(this, arguments); try { compactify($('#mBody')); } catch (e) { } return r; }; }
 setTimeout(() => { try { compactify($('#tabbody')); } catch (e) { } }, 1500);
+
+/* ===== Kişi seçimi: "Seç" (isim + oturum tarihleri) / "Yeni" (sıfırdan kişi) =====
+   SkillSet çekime başlarken, kod/.ppz yüklerken ve üstteki oyuncu menüsünde aynı mantık. */
+const pplN = t => (typeof srN === 'function' ? srN(t) : String(t || '').toLowerCase()).replace(/\s+/g, ' ').trim();
+function pplMatch(name) { const n = pplN(name); if (!n) return null; return APP.data.players.find(p => pplN(p.name) === n) || null; }
+const pplDate = d => { try { const [y, m, g] = String(d || '').split('-'); return y && m && g ? `${g}.${m}.${y}` : (d || ''); } catch (e) { return d || ''; } };
+function pplSorted() { const last = p => (p.sessions || []).reduce((a, s) => s.date > a ? s.date : a, ''); return APP.data.players.slice().sort((a, b) => last(b).localeCompare(last(a)) || String(a.name).localeCompare(String(b.name), 'tr')); }
+function pplCreate(f) { const prof = { boy: +f.boy || undefined, kilo: +f.kilo || undefined, sutEli: f.el === 'L' ? 'L' : 'R' }; Object.keys(prof).forEach(k => prof[k] == null && delete prof[k]);
+  const p = newPlayer(f.name || 'Yeni Oyuncu', prof, {}); if (f.birth) p.birth = String(f.birth); APP.data.players.push(p); APP.cur.pid = p.id; const s = newSession(p, null); s._blank = true; try { Store.touch('player', p); } catch (e) { } selectSession(s.id); persist(); return p; }
+/* seçim penceresi: cb({ pid, sid|null, isNew }) */
+function pickPerson(o, cb) {
+  o = o || {}; const sug = o.name || '';
+  const row = p => { const S = (p.sessions || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))); return `<div class="pplrow" data-pn="${esc(pplN(p.name))}"><button class="pplname" data-pp="${p.id}">${esc(p.name || 'Oyuncu')}</button><div class="ppldates">${S.slice(0, 6).map(s => `<button data-pp="${p.id}" data-ps="${s.id}" title="${esc(s.label || '')}">${esc(pplDate(s.date))}${s.label && !/^Oturum \d+$/.test(s.label) ? ' · ' + esc(String(s.label).slice(0, 18)) : ''}</button>`).join('')}${S.length > 6 ? `<span class="note">+${S.length - 6}</span>` : ''}</div></div>`; };
+  openModal(o.title || 'Kim?', `<div class="seg" id="pplTab"><button data-t="sec" class="on">Seç</button><button data-t="yeni">＋ Yeni kişi</button></div>
+    <div id="pplSec"><input id="pplQ" type="search" placeholder="İsimle ara" style="width:100%;margin:.5rem 0;padding:.45rem .6rem;border-radius:8px;border:1px solid var(--ln);background:transparent;color:inherit"><div id="pplList">${pplSorted().map(row).join('') || '<p class="note">Kayıtlı kişi yok.</p>'}</div><p class="note">İsme dokun: yeni oturum (bugün) · tarihe dokun: o oturumu aç.</p></div>
+    <div id="pplNew" style="display:none"><div class="grid2"><label class="fld"><span>Ad soyad</span><input id="pnName" value="${esc(sug)}"></label><label class="fld"><span>Doğum yılı</span><input id="pnBirth" type="number" inputmode="numeric" value="${esc(o.birth || '')}"></label><label class="fld"><span>Boy (cm)</span><input id="pnBoy" type="number" value="${esc(o.boy || '')}"></label><label class="fld"><span>Kilo (kg)</span><input id="pnKilo" type="number" value="${esc(o.kilo || '')}"></label></div>
+      <div class="seg" id="pnEl" style="margin-top:.5rem"><button data-v="R" class="${o.el === 'L' ? '' : 'on'}">Sağ elle şut</button><button data-v="L" class="${o.el === 'L' ? 'on' : ''}">Sol elle şut</button></div><p class="note">Gerisi çekimden gelir.</p></div>`,
+    `<button class="btn" id="mCancel">Vazgeç</button><button class="btn pri" id="pplOk" style="display:none">Kişiyi oluştur</button>`);
+  const tab = t => { $('#pplSec').style.display = t === 'sec' ? '' : 'none'; $('#pplNew').style.display = t === 'yeni' ? '' : 'none'; $('#pplOk').style.display = t === 'yeni' ? '' : 'none'; document.querySelectorAll('#pplTab button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); if (t === 'yeni') setTimeout(() => { try { $('#pnName').focus(); } catch (e) { } }, 30); };
+  document.querySelectorAll('#pplTab button').forEach(b => b.onclick = () => tab(b.dataset.t)); if (o.startNew || !APP.data.players.length) tab('yeni');
+  $('#pplQ').oninput = e => { const q = pplN(e.target.value); document.querySelectorAll('#pplList .pplrow').forEach(r => r.style.display = !q || r.dataset.pn.includes(q) ? '' : 'none'); };
+  let el = o.el === 'L' ? 'L' : 'R'; document.querySelectorAll('#pnEl button').forEach(b => b.onclick = () => { el = b.dataset.v; document.querySelectorAll('#pnEl button').forEach(z => z.classList.toggle('on', z === b)); });
+  $('#pplList').onclick = e => { const b = e.target.closest('[data-pp]'); if (!b) return; closeModal(); cb({ pid: b.dataset.pp, sid: b.dataset.ps || null, isNew: false }); };
+  $('#pplOk').onclick = () => { const name = $('#pnName').value.trim(); if (!name) { toast('Ad gerekli.'); return; } const ex = pplMatch(name); if (ex && !confirm(`"${ex.name}" zaten kayıtlı. Yine de yeni kişi oluşturulsun mu?`)) return;
+    const p = pplCreate({ name, birth: $('#pnBirth').value, boy: $('#pnBoy').value, kilo: $('#pnKilo').value, el }); closeModal(); cb({ pid: p.id, sid: null, isNew: true }); };
+  const c = $('#mCancel'); if (c) c.onclick = () => closeModal();
+}
+/* boş açılış oturumunu, kişiye gerçek çekim gelince kaldır */
+if (typeof importApplyInner === 'function') { const _iaP = importApplyInner; importApplyInner = function () {
+  const T = APP._impTarget; if (T) { const o = APP._imp; const isNew = T.pid === '__new'; let r = document.querySelector('input[name=impTo][data-ppl]'); if (!r) { r = document.createElement('input'); r.type = 'radio'; r.name = 'impTo'; r.dataset.ppl = 1; r.style.display = 'none'; document.body.appendChild(r); }
+    document.querySelectorAll('input[name=impTo]').forEach(x => x.checked = false); r.value = isNew ? 'new' : 'cur'; r.checked = true;
+    if (!isNew) { const p = APP.data.players.find(q => q.id === T.pid); if (p) { APP.cur.pid = p.id; if (o && o.player && p.name && !/^(Yeni Oyuncu|Örnek Oyuncu)$/.test(p.name)) o.player.name = p.name; } } }
+  try { _iaP.apply(this, arguments); } finally { APP._impTarget = null; const r = document.querySelector('input[name=impTo][data-ppl]'); if (r) r.remove(); }
+  try { const p = player(); if (p && p.sessions.length > 1) { const bl = p.sessions.filter(s => s._blank); if (bl.length && bl.length < p.sessions.length) { p.sessions = p.sessions.filter(s => !s._blank); Store.touch('player', p); persist(); } } } catch (e) { } }; }
+/* kod / .ppz önizlemesi: hedef kişi kendiliğinden (isim kayıtlıysa o, değilse yeni) */
+if (typeof importPreview === 'function') { const _ipP = importPreview; importPreview = function () { _ipP.apply(this, arguments); try {
+  const o = APP._imp, box = $('#impPrev'); if (!o || !box) return; const nm = (o.player && o.player.name) || '', m = pplMatch(nm), cur = player();
+  const def = m ? m.id : nm ? '__new' : cur.id; APP._impTarget = { pid: def };
+  const rad = box.querySelector('input[name=impTo]'); if (rad) { const host = rad.closest('div'); if (host) host.style.display = 'none'; }
+  const opts = `<option value="__new" ${def === '__new' ? 'selected' : ''}>＋ Yeni kişi${nm ? ': ' + esc(nm) : ''}</option>` + pplSorted().map(p => `<option value="${p.id}" ${p.id === def ? 'selected' : ''}>${esc(p.name)}${p.sessions.length ? ' · ' + esc(pplDate(p.sessions[p.sessions.length - 1].date)) : ''}</option>`).join('');
+  const warn = nm && !m && cur && pplN(cur.name) !== pplN(nm) ? `<p class="note lv-warn">Bu kod şu an açık olan ${esc(cur.name)} için değil.</p>` : '';
+  box.insertAdjacentHTML('afterbegin', `<div class="card" style="margin-top:.6rem;border-color:var(--am)"><h3>Kime eklensin?</h3><select id="impWho" style="width:100%;padding:.45rem;border-radius:8px">${opts}</select>${warn}<p class="note">Kayıtlı kişiye eklenirse yeni oturum (bugün) açılır; isim ve önceki oturumlar korunur.</p></div>`);
+  $('#impWho').onchange = e => { APP._impTarget = { pid: e.target.value }; };
+} catch (e) { console.warn('kişi seçimi', e); } }; }
+/* SkillSet: çekime başlarken "Kim çekiliyor?" */
+if (typeof ssOpen === 'function') { const _soP = ssOpen; ssOpen = function () { const args = arguments;
+  let ssUp = false; try { ssUp = SSAPP.started && !$('#ssRoot').hidden; } catch (e) { } if (APP._ssRaw || APP._ssNoPick || ssUp) { APP._ssRaw = false; return _soP.apply(this, args); }
+  pickPerson({ title: 'Kim çekiliyor?' }, r => { try { APP.cur.pid = r.pid; if (r.sid) selectSession(r.sid); else { const p = player(); if (p && p.sessions.length) selectSession(p.sessions[p.sessions.length - 1].id); } try { SSAPP.usePlayer(r.pid); } catch (e2) { } fillHeader(); } catch (e) { console.warn(e); } APP._ssNoPick = true; try { _soP.apply(this, args); } finally { APP._ssNoPick = false; } }); }; }
+/* ham paket (iPhone → tablet): isim kayıtlıysa o kişiye bağla */
+setTimeout(() => { try { if (!SSAPP.rawRestore || SSAPP._pplW) return; SSAPP._pplW = 1; const _rrP = SSAPP.rawRestore; SSAPP.rawRestore = async function (raw, files) { const n = await _rrP.apply(this, arguments); try { const S = SSAPP.SS; if (!S.ath.pid || !APP.data.players.some(p => p.id === S.ath.pid)) { const m = pplMatch(S.ath.name || (raw && raw.ath && raw.ath.name)); S.ath.pid = m ? m.id : null; SSAPP.render(); } } catch (e) { } return n; }; } catch (e) { } }, 0);   /* SkillSet paketi bu dosyadan sonra yüklenir */
+/* üst çubuk oyuncu listesi: en altta "＋ Yeni oyuncu" */
+if (typeof fillHeader === 'function') { const _fhP = fillHeader; fillHeader = function () { _fhP.apply(this, arguments); try { const sel = $('#selPlayer'); if (sel && !sel.querySelector('option[value="__new"]')) sel.insertAdjacentHTML('beforeend', '<option value="__new">＋ Yeni oyuncu…</option>'); } catch (e) { } }; }
+document.addEventListener('change', e => { if (e.target && e.target.id === 'selPlayer' && e.target.value === '__new') { e.stopImmediatePropagation(); e.target.value = APP.cur.pid; pickPerson({ title: 'Yeni oyuncu', startNew: true }, () => { fillHeader(); try { refreshTab(); } catch (e2) { } }); } }, true);
 
 
 /* ===== SkillSet (giriş): aynı programın içinde, kendi kapsamında ===== */
