@@ -792,6 +792,34 @@ select.tin{width:auto;min-width:8rem}
 .simcv{width:100%;display:block;border-radius:9px;background:var(--bg2);margin:.35rem 0}
 .simr{display:flex;gap:.45rem;align-items:flex-start;margin:.3rem 0}
 .simk{flex:0 0 11px;width:11px;height:11px;border-radius:50%;margin-top:.28rem}
+/* köşe görünüm simgesi */
+.lookbar{position:absolute;top:44px;right:12px;display:flex;gap:6px;z-index:6}
+.lookic{display:flex;align-items:center;gap:4px;min-width:44px;height:30px;padding:0 8px;border-radius:15px;border:1px solid rgba(255,255,255,.22);background:rgba(10,13,17,.72);color:#fff;font:600 13px Barlow,Arial;cursor:pointer;touch-action:none}
+.lookic span{font:700 10px "Barlow Condensed",Arial;letter-spacing:.06em;color:#ffb347}
+.lookic[data-look=ideal] span{color:#3ccf7a}
+/* ODAK küçük pencere */
+#pipBox{position:absolute;z-index:7;border:1px solid rgba(255,179,71,.55);border-radius:12px;background:rgba(10,13,17,.86);overflow:hidden;box-shadow:0 6px 22px rgba(0,0,0,.45);touch-action:none}
+#pipBox .pipbar{display:flex;align-items:center;gap:4px;padding:4px 6px;background:rgba(0,0,0,.4);font:700 11px "Barlow Condensed",Arial;letter-spacing:.08em;color:#cfd6dd}
+#pipBox .pipbar .pipt{flex:1}
+#pipBox .pipbar button{width:26px;height:24px;border-radius:6px;border:1px solid rgba(255,255,255,.18);background:transparent;color:#fff;font:600 13px Barlow,Arial;padding:0}
+#pipBox .pipbar .lk{display:flex;gap:4px}#pipBox .pipbar .lookic{height:24px;min-width:38px;padding:0 6px}
+#pipBox .pipcv{display:grid;grid-template-columns:1fr;aspect-ratio:4/5}
+#pipBox canvas{position:static!important;inset:auto!important;width:100%!important;height:100%!important;display:block;min-width:0}
+#btnFocus.on{background:var(--am,#ffb347);color:#111}
+/* kompakt değer satırları */
+.cpOn .grid2:has(> .fld),.cpOn .grid3:has(> .fld){grid-template-columns:1fr 1fr;gap:.28rem .6rem}
+@media (max-width:620px){.cpOn .grid2:has(> .fld),.cpOn .grid3:has(> .fld){grid-template-columns:1fr}}
+.cpOn label.fld{flex-direction:row;align-items:center;gap:.4rem;padding:.22rem .5rem;min-height:2.15rem;border-radius:6px}
+.cpOn label.fld>span{flex:1;font-size:.86em;letter-spacing:0;text-transform:none;font-weight:600;color:var(--tx,#d9dee3);line-height:1.15;display:flex;align-items:center;gap:.35rem}
+.cpOn label.fld input,.cpOn label.fld select{width:4.6em;flex:0 0 auto;text-align:right;min-height:1.6rem}
+.cpOn label.fld input[type=text],.cpOn label.fld input[type=date],.cpOn label.fld select{width:auto;max-width:11em;flex:0 1 auto}
+.cpOn label.fld em.u{font-style:normal;font-size:.74em;color:var(--mt);min-width:1.6em}
+.cpOn label.fld .stp{width:1.8rem;height:1.8rem;border-radius:6px;border:1px solid var(--ln);background:var(--bg,#12161b);color:inherit;font:700 1rem Barlow,Arial;padding:0;flex:0 0 auto}
+.cpOn .lvd{width:.55rem;height:.55rem;border-radius:50%;display:inline-block;flex:0 0 auto}.cpOn .lvd.warn{background:#ffd60a}.cpOn .lvd.bad{background:#ff453a}
+.cpOn .card>.cpnote{display:none}.cpOn .card.cpshow>.cpnote{display:block}
+.cpOn .card>h3,.cpOn .card>h2{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.cpOn .cpinfo{width:1.6rem;height:1.6rem;border-radius:50%;border:1px solid var(--ln);background:transparent;color:var(--mt);font-size:.9rem;padding:0;line-height:1}
+.cpOn .cpacts{margin-left:auto;display:flex;gap:.3rem}.cpOn .cpacts button{font-size:.72rem;padding:.25rem .5rem}
 
 #ssRoot{min-height:100vh;overflow-x:clip}
 #ssRoot .ssbar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.6rem max(.8rem,env(safe-area-inset-left));background:var(--pn);border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:20}
@@ -2458,7 +2486,7 @@ function drawPolyline3(g, cam, pts, style) {
   Object.assign(g, style); g.stroke();
 }
 /* Ana sahne çizimi */
-function renderScene(canvas, cam, opt) { try { TWIN_REAL = typeof twinLook === 'function' && twinLook(opt) === 'dolu' && !!twinOf(); } catch (e) { }
+function renderScene(canvas, cam, opt) { try { TWIN_REAL = opt.lookS ? (opt.lookS === 'ikiz' && !!twinOf()) : (typeof twinLook === 'function' && twinLook(opt) === 'dolu' && !!twinOf()); } catch (e) { }
   const g = canvas.getContext('2d');
   const dpr = canvas._dpr || 1;
   const w = canvas.width / dpr, h = canvas.height / dpr;
@@ -2515,21 +2543,27 @@ function renderScene(canvas, cam, opt) { try { TWIN_REAL = typeof twinLook === '
   const ghShadow = ghWant && !opt.transparent && !opt.ghostGlassForce && (APP.settings.idealLook || 'golge') === 'golge';   // 3B izleme: ideal koyu gölge (opaklık düşük); fotoğraf üstünde cam kalır
   const merge = ghWant && !ghShadow && glFigs.length && glFigs.length === solid.length && !opt.xray;
   /* dış hat + iskelet görünümü (3B izleme): sporcu beyaz, ideal yeşil; kas ve gövde gölgesi yok, iskelet uzuvları ayırır */
-  const lineMode = !opt.transparent && !opt.xray && !opt.noOutline && !opt.handMode && (typeof twinLook === 'function' ? twinLook(opt) : (APP.settings.figLook || 'hat')) === 'hat' && glFigs.length && typeof figOutline === 'function';
-  if (lineMode) { const okS = figOutline(g, cam, glFigs, opt, w, h, dpr, { line: 'rgba(255,255,255,.95)', fill: 'rgba(255,255,255,.08)', bone: 'rgba(255,255,255,.95)', dash: false }); const okG = ghWant ? figOutline(g, cam, ghostFigs, opt, w, h, dpr, { line: 'rgba(150,245,190,.95)', fill: 'rgba(110,235,160,.06)', bone: 'rgba(60,207,122,1)', dash: true }) : true;
+  /* görünüm: figür başına seçilebilir (köşe simgesi): hat = dış hat + iskelet, dolu = siyah figür, ikiz = dijital ikiz */
+  const lookBase = (typeof twinLook === 'function' ? twinLook(opt) : (APP.settings.figLook || 'hat')), lkS = opt.lookS ? (opt.lookS === 'hat' ? 'hat' : 'dolu') : lookBase, lkG = opt.lookG ? (opt.lookG === 'hat' ? 'hat' : 'dolu') : lookBase;
+  const lineOK = !opt.transparent && !opt.xray && !opt.noOutline && !opt.handMode && glFigs.length && typeof figOutline === 'function';
+  const C_S = opt.solidIdeal ? { line: 'rgba(150,245,190,.95)', fill: 'rgba(110,235,160,.08)', bone: 'rgba(60,207,122,1)', dash: false } : { line: 'rgba(255,255,255,.95)', fill: 'rgba(255,255,255,.08)', bone: 'rgba(255,255,255,.95)', dash: false }, C_G = { line: 'rgba(150,245,190,.95)', fill: 'rgba(110,235,160,.06)', bone: 'rgba(60,207,122,1)', dash: true };
+  const lineMode = lineOK && lkS === 'hat' && lkG === 'hat'; let okS1 = false, ghOut = false;
+  if (lineMode) { const okS = figOutline(g, cam, glFigs, opt, w, h, dpr, C_S); const okG = ghWant ? figOutline(g, cam, ghostFigs, opt, w, h, dpr, C_G) : true;
     var lineDone = okS && okG; }
-  let glUsed = lineDone ? true : glFigs.length ? mkglDraw(g, cam, glFigs, merge ? Object.assign({}, opt, { noComposite: true }) : opt, w, h, dpr) : false;
-  let ghMerged = !!(lineDone && ghWant); if (!lineDone && merge && glUsed) { ghMerged = mkglDraw(g, cam, ghostFigs, Object.assign({}, opt, { ghostGl: true, keepColor: true }), w, h, dpr); if (!ghMerged) g.drawImage(MKGL.cv, 0, 0, w, h); }
+  else if (lineOK && lkS === 'hat') okS1 = figOutline(g, cam, glFigs, opt, w, h, dpr, C_S);
+  let glUsed = (lineDone || okS1) ? true : glFigs.length ? mkglDraw(g, cam, glFigs, merge && !(lineOK && lkG === 'hat') ? Object.assign({}, opt, { noComposite: true }) : opt, w, h, dpr) : false;
+  if (!lineDone && lineOK && lkS !== 'hat' && lkG === 'hat' && ghWant) ghOut = figOutline(g, cam, ghostFigs, opt, w, h, dpr, C_G);
+  let ghMerged = !!((lineDone || ghOut) && ghWant); if (!lineDone && !ghOut && merge && glUsed && !okS1) { ghMerged = mkglDraw(g, cam, ghostFigs, Object.assign({}, opt, { ghostGl: true, keepColor: true }), w, h, dpr); if (!ghMerged) g.drawImage(MKGL.cv, 0, 0, w, h); }
   for (const fig of solid) if (!(glUsed && glFigs.includes(fig))) items = items.concat(figureItems(fig, cam, P, opt));
   drawItems(g, items, P, opt);
   canvas._items = items;
   if (opt.xray) for (const fig of opt.figures) if (fig.style !== 'ghost') drawSkeleton(g, cam, fig.ev.sk, P, false);
   let gitems = [];
-  let ghGl = ghMerged; if (!ghGl && ghWant && ghShadow) { ghGl = mkglDraw(g, cam, ghostFigs, Object.assign({}, opt, { ghostGl: true, ghostShadow: true, noComposite: true }), w, h, dpr); if (ghGl) { g.save(); g.globalAlpha = APP.settings.idealAlpha || 0.42; g.drawImage(MKGL.cv, 0, 0, w, h); g.restore(); } }
+  let ghGl = ghMerged || ghOut; if (!ghGl && ghWant && ghShadow) { ghGl = mkglDraw(g, cam, ghostFigs, Object.assign({}, opt, { ghostGl: true, ghostShadow: true, noComposite: true }), w, h, dpr); if (ghGl) { g.save(); g.globalAlpha = APP.settings.idealAlpha || 0.42; g.drawImage(MKGL.cv, 0, 0, w, h); g.restore(); } }
   if (!ghGl) ghGl = ghWant ? mkglDraw(g, cam, ghostFigs, Object.assign({}, opt, { ghostGl: true }), w, h, dpr) : false;
   if (!ghGl) for (const fig of ghostFigs) gitems = gitems.concat(figureItems(fig, cam, P, opt.ghostMeshOff ? Object.assign({}, opt, { onlySegs: new Set(['__none']) }) : opt));   // cam idealde top da GL'de
   drawItems(g, gitems, P, opt);
-  for (const fig of opt.figures) if (fig.style === 'ghost' && opt.ghostBones !== false && !(lineDone && ghWant)) drawSkeleton(g, cam, fig.ev.sk, P, true, fig.rgb);
+  for (const fig of opt.figures) if (fig.style === 'ghost' && opt.ghostBones !== false && !((lineDone || ghOut) && ghWant)) drawSkeleton(g, cam, fig.ev.sk, P, true, fig.rgb);
   if (opt.trails) drawTrails(g, cam, P, opt.trails);
   // ark oku (bırakış)
   if (opt.arcArrow) {
@@ -13221,7 +13255,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.23';
+const APP_VER = '9.24';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -13531,6 +13565,141 @@ if (typeof idealAdjNote === 'function') { const _ian = idealAdjNote; idealAdjNot
 
 /* video birleşince (ayak arası, öndeki ayak, top yeri ölçülür) ideali yeniden kur; yeni madde varsa sor */
 if (typeof fuseSession === 'function') { const _fsA = fuseSession; fuseSession = function (s) { const r = _fsA.apply(this, arguments); try { const n0 = (s.athPlan || []).length, n1 = Object.keys(athMeasure(s)).length; if (n1 > n0) setTimeout(() => { try { athRun(s, session() === s && !document.querySelector('#modal.show')); } catch (e) { } }, 300); } catch (e) { } return r; }; }
+
+/* ===== Menüde arama: 🔍 → yaz → sonuç (menü yolu ile) → dokun, açılsın =====
+   Türkçe karaktersiz yazım, gündelik kelimeler, eski adlar, oyuncu ve oturumlar. */
+const srN = t => String(t || '').toLocaleLowerCase('tr-TR').replace(/[çğıiöşüâîû]/g, c => ({ ç: 'c', ğ: 'g', ı: 'i', i: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' })[c] || c).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const SR_SYN = {
+  'ss.open': 'video cekim kamera kayit skillset film cek 360', 'in.code': 'kod yukle ppfa json ice aktar yedek dosya ppz iphone telegram', 'in.fr': 'foto fotograf resim kare evre fotograflari hizala',
+  'ss.track': 'gercek hareket 3b izleyici kare kare oynat', 'pl.tst': 'test olcum kuvvet testi', 'pl.prof': 'profil boy kilo yas olcu vucut kas kuvvet kulac el',
+  'pl.pos': 'postur basis ayak diz q acisi omuz taban', 'pl.scene': 'postur sahnesi duruslar', 'in.capc': 'el ayak olculeri ayak izi topuk a4 cekim sonuclari', 'pl.ses': 'oturum oturumlar seans',
+  'ref.pers': 'ideal ayarlari sporcunun ideali kisisel tarz durus govde acisi ayak onde serce diz uyarla', 'ref.real': 'referans video gercek referans', 'ref.mod': 'modul mesafe serbest atis orta uc',
+  'ref.tpl': 'sablon', 'ref.grip': 'tutus kalip ideal tutus', 'ref.foot': 'basis ideal basis', 'ref.ball': 'top yeri', 'ref.obs': 'gozlem ideal',
+  'bf.all': 'bulgu bulgular ana neden kok neden hata sorun', 'er.list': 'hatali anlar hata', 'in.obs': 'gozlem defteri gozlem gir not', 'an.p': 'denge kuvvet teknik ozet', 'an.sim': 'ne olurdu simulasyon',
+  'an.all': 'analiz kartlari tum kartlar', 'rp.note': 'koc notu not', 'rp.act': 'aksiyon plan', 'rp.road': 'yol haritasi 8 hafta ev odevi', 'rp.prog': 'gelisim ilerleme', 'pl.ex': 'drill egzersiz antrenman kutuphane',
+  'rp.prev': 'rapor pdf onizle indir yazdir', 'rp.lvl': 'rapor seviyesi koc sporcu veli', 'oz.rep': 'ozet rapor tanitim veli', 'rp.film': 'video belgesel analiz videosu film 9 16 altyazi seslendirme', 'rp.pres': 'gorsel sunum sunum',
+  'rp.out': 'pdf instagram paylas paylasim karti', 'st.view': 'gorunum kamera iz golge', 'st.all': 'tema dil ingilizce ayarlar renk', 'st.data': 'yedek yedekle backup guncelleme guncelle ppz geri yukle',
+  'in.type': 'modul sut tipi', 'ph.list': 'evre listesi evre ekle sil', 'ph.grip': 'tutus elle', 'ph.foot': 'ayak basisi elle', 'ph.ball': 'top yeri elle', 'ph.goff': 'destek eli ayrilma', 'er.thr': 'esik tarama esikler'
+};
+function srIndex() {
+  const out = []; for (const sc of navTree()) for (const it of sc.items || []) { if (!it || !it.id) continue; const path = [sc.t.split(' · ')[0], it.grp].filter(Boolean).join(' › ');
+    out.push({ kind: 'menu', id: it.id, t: it.t, path, key: srN(it.t + ' ' + (it.grp || '') + ' ' + (SR_SYN[it.id] || '')) }); }
+  for (const p of APP.data.players || []) { out.push({ kind: 'player', pid: p.id, t: '👤 ' + (p.name || 'Oyuncu'), path: 'Oyuncu', key: srN(p.name) });
+    for (const s of p.sessions || []) out.push({ kind: 'session', pid: p.id, sid: s.id, t: (s.label || s.name || 'Oturum'), path: (p.name || 'Oyuncu') + ' › Oturum', key: srN((s.label || s.name || '') + ' ' + (s.date || '') + ' ' + p.name + ' oturum') }); }
+  return out;
+}
+function srFind(q) { const n = srN(q); if (!n) return []; const W = n.split(' '); const R = [];
+  for (const x of srIndex()) { let sc = 0; for (const w of W) { const i = x.key.indexOf(w); if (i < 0) { sc = -1; break; } sc += (i === 0 || x.key[i - 1] === ' ') ? 3 : 1; if (srN(x.t).includes(w)) sc += 2; } if (sc > 0) R.push([sc + (x.kind === 'menu' ? 0.5 : 0), x]); }
+  return R.sort((a, b) => b[0] - a[0]).slice(0, 12).map(r => r[1]); }
+function srGo(x) {
+  const st = APP.settings; st.srRecent = [x.t].concat((st.srRecent || []).filter(t => t !== x.t)).slice(0, 5); st._srMap = Object.assign({}, st._srMap, { [x.t]: x });
+  try { localStorage.setItem('ppfa_settings', JSON.stringify(st)); } catch (e) { }
+  APP.view.navSearch = false;
+  if (x.kind === 'menu') { const sc = navTree().find(s => s.items.some(i => i.id === x.id)); if (sc) APP.view.navOpen = sc.k; const it = navFind(x.id); if (it && it.grp && sc) APP.view.navGrp = Object.assign({}, APP.view.navGrp, { [sc.k]: it.grp }); navGo(x.id); renderNav(); return; }
+  if (x.kind === 'player' || x.kind === 'session') { const p = APP.data.players.find(q => q.id === x.pid); if (!p) return; APP.cur.pid = p.id; const sid = x.sid || (p.sessions[p.sessions.length - 1] || {}).id; if (sid) selectSession(sid); renderNav(); }
+}
+function srPanelHTML() { const st = APP.settings, rec = (st.srRecent || []).map(t => (st._srMap || {})[t]).filter(Boolean);
+  return `<div id="srBox" style="padding:.45rem .55rem;border-bottom:1px solid #1e252d"><input id="srIn" type="search" placeholder="Ara: foto, video, yedek, diz, Deniz…" autocomplete="off" style="width:100%;padding:.5rem .6rem;border-radius:8px;border:1px solid #2a333d;background:#0f1419;color:inherit;font:500 .95rem Barlow,Arial">
+    <div id="srRes" style="margin-top:.35rem">${rec.length ? `<div class="note" style="margin:.2rem 0">Son aramalar</div>` + rec.map((x, i) => srRow(x, 'r' + i)).join('') : '<div class="note" style="margin:.3rem 0">Menü, analiz kartları, oyuncular ve oturumlar aranır. Türkçe karakter gerekmez.</div>'}</div></div>`; }
+const SR_LAST = { list: [] };
+function srRow(x, k) { SR_LAST.list[k] = x; return `<button data-sr="${k}" style="display:block;width:100%;text-align:left;padding:.42rem .5rem;margin:.12rem 0;border-radius:8px;background:#151b22;border:1px solid #222a33;color:inherit"><div style="font:600 .92rem Barlow,Arial">${esc(x.t)}</div><div class="note" style="font-size:.74rem">${esc(x.path)}</div></button>`; }
+if (typeof renderNav === 'function') { const _rnS = renderNav; renderNav = function () { _rnS.apply(this, arguments); try {
+  const nav = $('#nav'), hd = nav && nav.querySelector('.navhd'); if (!hd) return;
+  if (!hd.querySelector('[data-srbtn]')) { const b = document.createElement('button'); b.className = 'btn sm ic' + (APP.view.navSearch ? ' on' : ''); b.dataset.srbtn = '1'; b.title = 'Menüde ara'; b.textContent = '🔍'; const sp = hd.querySelector('.spacer'); hd.insertBefore(b, sp ? sp.nextSibling : hd.firstChild);
+    b.onclick = e => { e.stopPropagation(); APP.view.navSearch = !APP.view.navSearch; renderNav(); }; }
+  if (APP.view.navSearch) { hd.insertAdjacentHTML('afterend', srPanelHTML()); const inp = $('#srIn'), res = $('#srRes');
+    const bind = () => res.querySelectorAll('[data-sr]').forEach(b => b.onclick = () => srGo(SR_LAST.list[b.dataset.sr]));
+    inp.oninput = () => { const R = srFind(inp.value); SR_LAST.list = {}; res.innerHTML = inp.value.trim() ? (R.length ? R.map((x, i) => srRow(x, 'q' + i)).join('') : '<div class="note" style="margin:.3rem 0">Sonuç yok. Başka bir kelime dene.</div>') : srPanelHTML().match(/<div id="srRes"[^>]*>([\s\S]*)<\/div><\/div>$/)[1]; bind(); };
+    inp.onkeydown = e => { if (e.key === 'Enter') { const R = srFind(inp.value); if (R[0]) srGo(R[0]); } if (e.key === 'Escape') { APP.view.navSearch = false; renderNav(); } };
+    bind(); setTimeout(() => { try { inp.focus(); } catch (e) { } }, 30); }
+} catch (e) { console.warn('menü arama', e); } }; }
+
+/* ===== ODAK görünümü + köşe görünüm simgesi =====
+   ODAK: üzerinde çalışılan figür büyük (MEVCUT/İDEAL seçimi belirler), diğeri sağ altta küçük pencerede, aynı anda oynar.
+   ODAK + ÜST ÜSTE: büyükte diğerinin gölgesi de var, küçükte diğeri tek başına. ODAK + YAN YANA: büyük tek figür, küçükte ikisi yan yana.
+   Köşe simgesi: ◯ dış hat + iskelet · ● siyah figür · 👤 dijital ikiz (varsa). Figür başına; uzun basınca ikisi birden. */
+const LOOK_IC = { hat: '◯', dolu: '●', ikiz: '👤' }, LOOK_T = { hat: 'dış hat + iskelet', dolu: 'siyah figür', ikiz: 'dijital ikiz' };
+const lookOf = w => (w === 'ideal' ? APP.settings.lookIdl : APP.settings.lookCur) || ((typeof twinLook === 'function' ? twinLook({}) : APP.settings.figLook) === 'dolu' ? 'dolu' : 'hat');
+function lookNext(w) { const hasT = w !== 'ideal' && typeof twinOf === 'function' && !!twinOf(); const L = hasT ? ['hat', 'dolu', 'ikiz'] : ['hat', 'dolu']; const c = lookOf(w); return L[(L.indexOf(c) + 1) % L.length] || 'hat'; }
+function lookSet(w, v) { if (w === 'ideal') APP.settings.lookIdl = v === 'ikiz' ? 'dolu' : v; else APP.settings.lookCur = v; try { localStorage.setItem('ppfa_settings', JSON.stringify(APP.settings)); } catch (e) { } lookIcons(); APP.dirty = true; }
+/* ana görünüm çizimlerinde figür başına görünümü uygula (rapor/belgesel etkilenmez) */
+if (typeof renderScene === 'function') { const _rsL = renderScene; renderScene = function (cv, cam, opt) { if (APP._mainDraw && opt && opt.figures && !opt.lookS) { const sol = opt.figures.find(f => f.style !== 'ghost'), gh = opt.figures.find(f => f.style === 'ghost');
+  const w = f => f && f.ev && f.ev._ideal ? 'ideal' : 'cur'; opt = Object.assign({}, opt); if (sol) { opt.lookS = lookOf(w(sol)); if (w(sol) === 'ideal') opt.solidIdeal = true; } if (gh) opt.lookG = lookOf(w(gh)); }
+  return _rsL(cv, cam, opt); }; }
+/* ---- simgeler ---- */
+function lookBtn(w, short) { const v = lookOf(w); return `<button class="lookic" data-look="${w}" title="${w === 'ideal' ? 'İdeal' : 'Mevcut'}: ${LOOK_T[v]} · dokun: değiştir · uzun bas: ikisi birden"><span>${short}</span>${LOOK_IC[v]}</button>`; }
+function lookIcons() {
+  const v = APP.view, put = (host, html) => { if (!host) return; let d = host.querySelector(':scope > .lookbar'); if (!d) { d = document.createElement('div'); d.className = 'lookbar'; host.appendChild(d); } d.innerHTML = html; };
+  const L = v.layout, focus = !!v.focus, mainI = focus && v.edit === 'ideal';
+  if (L === 'side' && !focus) { put($('#vpA'), lookBtn('cur', 'M')); put($('#vpB'), lookBtn('ideal', 'İ')); }
+  else put($('#vpA'), (mainI ? lookBtn('ideal', 'İ') : lookBtn('cur', 'M')) + ((L === 'overlay' && v.ghost) || (mainI && L === 'overlay') ? (mainI ? lookBtn('cur', 'M') : lookBtn('ideal', 'İ')) : ''));
+  const pip = $('#pipBox'); if (pip) { const bar = pip.querySelector('.pipbar .lk'); if (bar) bar.innerHTML = L === 'side' ? lookBtn('cur', 'M') + lookBtn('ideal', 'İ') : (mainI ? lookBtn('cur', 'M') : lookBtn('ideal', 'İ')); }
+}
+document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('.lookic'); if (!b) return; e.stopPropagation(); e.preventDefault(); const w = b.dataset.look; let long = false;
+  const t = setTimeout(() => { long = true; const nv = lookNext(w); lookSet('cur', nv); lookSet('ideal', nv); toast('İkisi: ' + LOOK_T[nv === 'ikiz' ? 'dolu' : nv]); }, 550);
+  const up = () => { clearTimeout(t); document.removeEventListener('pointerup', up, true); if (!long) lookSet(w, lookNext(w)); }; document.addEventListener('pointerup', up, true); }, true);
+/* ---- ODAK düğmesi ve küçük pencere ---- */
+function focusUI() {
+  const seg = $('#segLayout'); if (seg && !$('#btnFocus')) { const b = document.createElement('button'); b.id = 'btnFocus'; b.textContent = '◱ ODAK'; b.title = 'Çalıştığın figür büyük, diğeri küçük pencerede'; seg.appendChild(b);
+    b.addEventListener('click', e => { e.stopPropagation(); APP.view.focus = !APP.view.focus; APP.settings.focus = APP.view.focus; try { localStorage.setItem('ppfa_settings', JSON.stringify(APP.settings)); } catch (e2) { } applyLayout(); }, true); }
+  const vp = $('#vpA'); if (!vp) return; let pip = $('#pipBox');
+  if (!pip) { pip = document.createElement('div'); pip.id = 'pipBox'; pip.innerHTML = `<div class="pipbar"><b class="pipt"></b><span class="lk"></span><button data-pip="ang" title="Açı: aynı / tamamlayıcı">∠</button><button data-pip="size" title="Boy">⤢</button><button data-pip="swap" title="Yer değiştir">⇄</button></div><div class="pipcv"><canvas id="cvPip"></canvas><canvas id="cvPip2"></canvas></div>`; vp.appendChild(pip);
+    pip.addEventListener('click', e => { const b = e.target.closest('[data-pip]'); if (!b) return; e.stopPropagation(); const v = APP.view, st = APP.settings;
+      if (b.dataset.pip === 'swap') setEditForm(v.edit === 'ideal' ? 'cur' : 'ideal');
+      if (b.dataset.pip === 'size') st.pipSize = st.pipSize === 'm' ? 's' : 'm';
+      if (b.dataset.pip === 'ang') { st.pipAng = st.pipAng === 'tam' ? 'ayni' : 'tam'; toast(st.pipAng === 'tam' ? 'Küçük pencere tamamlayıcı açıdan (yan ↔ ön)' : 'Küçük pencere büyükle aynı açıdan'); }
+      try { localStorage.setItem('ppfa_settings', JSON.stringify(st)); } catch (e2) { } pipPlace(); APP.dirty = true; });
+    /* sürükle: en yakın köşeye oturur; dokunma çizime geçmez */
+    let dr = null; pip.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; e.stopPropagation(); dr = { x: e.clientX, y: e.clientY, r: pip.getBoundingClientRect(), moved: false }; pip.setPointerCapture(e.pointerId); });
+    pip.addEventListener('pointermove', e => { if (!dr) return; e.stopPropagation(); const dx = e.clientX - dr.x, dy = e.clientY - dr.y; if (Math.abs(dx) + Math.abs(dy) > 6) dr.moved = true; if (dr.moved) { pip.style.transform = `translate(${dx}px,${dy}px)`; } });
+    pip.addEventListener('pointerup', e => { if (!dr) return; e.stopPropagation(); const R = vp.getBoundingClientRect(), r = pip.getBoundingClientRect(); pip.style.transform = '';
+      if (dr.moved) { const cx = r.left + r.width / 2, cy = r.top + r.height / 2; APP.settings.pipCorner = (cy < R.top + R.height / 2 ? 't' : 'b') + (cx < R.left + R.width / 2 ? 'l' : 'r'); try { localStorage.setItem('ppfa_settings', JSON.stringify(APP.settings)); } catch (e2) { } pipPlace(); }
+      else setEditForm(APP.view.edit === 'ideal' ? 'cur' : 'ideal');   /* dokununca yer değiştir */
+      dr = null; }); }
+  pipPlace();
+}
+function pipPlace() { const pip = $('#pipBox'); if (!pip) return; const v = APP.view, st = APP.settings, on = !!v.focus; pip.style.display = on ? '' : 'none'; if (!on) return;
+  const c = st.pipCorner || 'br', wPct = st.pipSize === 'm' ? 42 : 30; pip.style.width = wPct + '%'; pip.style.top = c[0] === 't' ? '92px' : ''; pip.style.bottom = c[0] === 'b' ? '58px' : ''; pip.style.left = c[1] === 'l' ? '12px' : ''; pip.style.right = c[1] === 'r' ? '12px' : '';
+  const both = v.layout === 'side'; $('#cvPip2').style.display = both ? '' : 'none'; pip.querySelector('.pipcv').style.gridTemplateColumns = both ? 'minmax(0,1fr) minmax(0,1fr)' : 'minmax(0,1fr)';
+  pip.querySelector('.pipt').textContent = both ? 'MEVCUT | İDEAL' : (v.edit === 'ideal' ? 'MEVCUT' : 'İDEAL'); lookIcons(); }
+if (typeof applyLayout === 'function') { const _alF = applyLayout; applyLayout = function () { _alF.apply(this, arguments); try { if (APP.view.focus == null) APP.view.focus = !!APP.settings.focus; focusUI(); const f = !!APP.view.focus; $('#btnFocus') && $('#btnFocus').classList.toggle('on', f); if (f) { $('#vpB').style.display = 'none'; $('#tagA').textContent = (APP.view.edit === 'ideal' ? 'İDEAL' : 'MEVCUT') + (APP.view.layout === 'overlay' && APP.view.ghost ? ' + GÖLGE' : '') + ' · ODAK'; } pipPlace(); lookIcons(); } catch (e) { console.warn('odak', e); } APP.dirty = true; }; }
+function pipCam() { const c = APP.camA.clone(); if (APP.settings.pipAng === 'tam') { const sideish = Math.abs(Math.sin(c.yaw * D2R)) > 0.7; c.yaw = sideish ? 0 : (getCtx().shootSide === 'L' ? -90 : 90); } return c; }
+function pipRender(cv, figs, solidIdeal) { sizeCanvas(cv); const ctx = getCtx(), cam = pipCam(); renderScene(cv, cam, { figures: figs, dist: ctx.dist, rimX: ctx.rimX, court: false, detail: 1, noMarkers: true, shadow: false, solidIdeal, noGrid: true }); }
+if (typeof drawAll === 'function') { const _daF = drawAll; drawAll = function () { const v = APP.view; APP._mainDraw = true; try {
+  if (!v.focus) { _daF(); return; }
+  const real = v.layout, g = v.ghost; v.layout = 'overlay'; if (real === 'side') v.ghost = false; try { _daF(); } finally { v.layout = real; v.ghost = g; }
+  const { ctx, evA, evB } = evalPair(), mainI = v.edit === 'ideal', P = palette(), s = session();
+  if (mainI && v.mode !== 'pose') { const cvA = $('#cvA'); renderScene(cvA, APP.camA, { figures: [{ ev: evB, style: 'solid' }].concat(real === 'overlay' && v.ghost ? [{ ev: evA, style: 'ghost', rgb: P.amber }] : []), dist: ctx.dist, rimX: ctx.rimX, court: APP.settings.court, detail: APP._detail || 1, flights: [] });
+    drawHud(cvA, { tl: 'İDEAL · ' + phaseLabel(s.ideal, evB), tlColor: 'rgb(' + P.ghost + ')', tl2: fmt(v.tB) + ' ms · Mevcut ' + fmt(v.tA) + ' ms', tr: camLabel(APP.camA), bl: player().name + ' · ' + (DISTANCES[s.dist] || DISTANCES.ft).label, br: '' }); }
+  APP._mainDraw = true;
+  if (real === 'side') { pipRender($('#cvPip'), [{ ev: evA, style: 'solid' }], false); pipRender($('#cvPip2'), [{ ev: evB, style: 'solid' }], true); }
+  else pipRender($('#cvPip'), [{ ev: mainI ? evA : evB, style: 'solid' }], !mainI);
+} catch (e) { console.error('odak çizimi', e); } finally { APP._mainDraw = false; } }; }
+setTimeout(() => { try { focusUI(); applyLayout(); } catch (e) { } }, 300);
+
+/* ===== Değer panelleri: tek satır (ad · değer · birim), iki sütun, açıklama ⓘ altında, satır içi − / + =====
+   Postür & Basış, Vücut ölçüleri, Kas kuvvetleri, Test ölçüm, Yaş grubu … hepsi aynı düzen. Ayarlar → Görünüm'den kapatılabilir (APP.settings.compact = false). */
+const CP_LV = { qAngle: v => v > 20 ? 'bad' : v > 16 ? 'warn' : '', footL: v => Math.abs(v) > 25 ? 'warn' : '', footR: v => Math.abs(v) > 25 ? 'warn' : '', balanceL: v => Math.abs(v - 50) > 12 ? 'bad' : Math.abs(v - 50) > 7 ? 'warn' : '' };
+function compactify(root) {
+  if (!root || APP.settings.compact === false) return; root.classList.add('cpOn');
+  root.querySelectorAll('label.fld').forEach(l => { if (l.dataset.cp) return; l.dataset.cp = 1; const sp = l.querySelector(':scope > span'), inp = l.querySelector('input,select'); if (!sp || !inp) return;
+    const m = sp.textContent.match(/^(.*?)\s*\(([^()]{1,14})\)\s*$/); if (m) { sp.textContent = m[1]; const u = document.createElement('em'); u.className = 'u'; u.textContent = m[2].replace(/^°\s*/, '° '); l.appendChild(u); }
+    const key = Object.keys(inp.dataset)[0] ? inp.dataset[Object.keys(inp.dataset)[0]] : ''; const f = CP_LV[key]; if (f && inp.value !== '') { const lv = f(+inp.value); if (lv) { const d = document.createElement('i'); d.className = 'lvd ' + lv; sp.prepend(d); } } });
+  root.querySelectorAll('.card').forEach(c => { if (c.dataset.cpn) return; const h = c.querySelector(':scope > h3, :scope > h2'); if (!h) return; c.dataset.cpn = 1;
+    const notes = [...c.querySelectorAll(':scope > p.note, :scope > .note')].filter(n => n.textContent.trim().length > 60); if (!notes.length) return;
+    const acts = document.createElement('span'); acts.className = 'cpacts'; let hasTxt = false;
+    notes.forEach(n => { n.querySelectorAll('button').forEach(b => acts.appendChild(b)); if (n.textContent.trim().length > 20) { hasTxt = true; n.classList.add('cpnote'); } });
+    if (hasTxt) { const i = document.createElement('button'); i.className = 'cpinfo'; i.type = 'button'; i.textContent = 'ⓘ'; i.title = 'Açıklama'; i.onclick = e => { e.stopPropagation(); c.classList.toggle('cpshow'); }; h.appendChild(i); }
+    if (acts.children.length) h.appendChild(acts); });
+}
+/* satır içi − / + (tambur modu değilse) */
+document.addEventListener('focusin', e => { const inp = e.target; if (!(inp && inp.matches && inp.matches('.cpOn label.fld input[type=number]')) || APP.settings.ctl === 'drum') return; const l = inp.closest('label.fld'); if (l.querySelector('.stp')) return;
+  const st = parseFloat(inp.step) > 0 ? parseFloat(inp.step) : 1, mk = (t, d) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'stp'; b.textContent = t; b.onpointerdown = ev => { ev.preventDefault(); inp.value = Math.round(((parseFloat(inp.value) || 0) + d * st) * 1000) / 1000; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }; return b; };
+  inp.before(mk('−', -1)); inp.after(mk('+', 1)); });
+document.addEventListener('focusout', e => { const inp = e.target; if (!(inp && inp.matches && inp.matches('.cpOn label.fld input'))) return; setTimeout(() => { const l = inp.closest('label.fld'); if (l && !l.contains(document.activeElement)) l.querySelectorAll('.stp').forEach(b => b.remove()); }, 120); });
+if (typeof refreshTab === 'function') { const _rtC = refreshTab; refreshTab = function () { const r = _rtC.apply(this, arguments); try { compactify($('#tabbody')); } catch (e) { console.warn('kompakt', e); } return r; }; }
+if (typeof openModal === 'function') { const _omC = openModal; openModal = function () { const r = _omC.apply(this, arguments); try { compactify($('#mBody')); } catch (e) { } return r; }; }
+setTimeout(() => { try { compactify($('#tabbody')); } catch (e) { } }, 1500);
 
 
 /* ===== SkillSet (giriş): aynı programın içinde, kendi kapsamında ===== */
