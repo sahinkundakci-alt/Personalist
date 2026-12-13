@@ -803,8 +803,9 @@ select.tin{width:auto;min-width:8rem}
 #pipBox .pipbar .pipt{flex:1}
 #pipBox .pipbar button{width:26px;height:24px;border-radius:6px;border:1px solid rgba(255,255,255,.18);background:transparent;color:#fff;font:600 13px Barlow,Arial;padding:0}
 #pipBox .pipbar .lk{display:flex;gap:4px}#pipBox .pipbar .lookic{height:24px;min-width:38px;padding:0 6px}
-#pipBox .pipcv{display:grid;grid-template-columns:1fr;aspect-ratio:4/5}
-#pipBox canvas{position:static!important;inset:auto!important;width:100%!important;height:100%!important;display:block;min-width:0}
+#pipBox .pipcv{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden}
+#pipBox .pc{position:relative;min-width:0;min-height:0;overflow:hidden}
+#pipBox canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;display:block}
 #btnFocus.on{background:var(--am,#ffb347);color:#111}
 /* kompakt değer satırları */
 .cpOn .grid2:has(> .fld),.cpOn .grid3:has(> .fld){grid-template-columns:1fr 1fr;gap:.28rem .6rem}
@@ -13255,7 +13256,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.24';
+const APP_VER = '9.25';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -13643,7 +13644,7 @@ function focusUI() {
   const seg = $('#segLayout'); if (seg && !$('#btnFocus')) { const b = document.createElement('button'); b.id = 'btnFocus'; b.textContent = '◱ ODAK'; b.title = 'Çalıştığın figür büyük, diğeri küçük pencerede'; seg.appendChild(b);
     b.addEventListener('click', e => { e.stopPropagation(); APP.view.focus = !APP.view.focus; APP.settings.focus = APP.view.focus; try { localStorage.setItem('ppfa_settings', JSON.stringify(APP.settings)); } catch (e2) { } applyLayout(); }, true); }
   const vp = $('#vpA'); if (!vp) return; let pip = $('#pipBox');
-  if (!pip) { pip = document.createElement('div'); pip.id = 'pipBox'; pip.innerHTML = `<div class="pipbar"><b class="pipt"></b><span class="lk"></span><button data-pip="ang" title="Açı: aynı / tamamlayıcı">∠</button><button data-pip="size" title="Boy">⤢</button><button data-pip="swap" title="Yer değiştir">⇄</button></div><div class="pipcv"><canvas id="cvPip"></canvas><canvas id="cvPip2"></canvas></div>`; vp.appendChild(pip);
+  if (!pip) { pip = document.createElement('div'); pip.id = 'pipBox'; pip.innerHTML = `<div class="pipbar"><b class="pipt"></b><span class="lk"></span><button data-pip="ang" title="Açı: aynı / tamamlayıcı">∠</button><button data-pip="size" title="Boy">⤢</button><button data-pip="swap" title="Yer değiştir">⇄</button></div><div class="pipcv"><div class="pc"><canvas id="cvPip"></canvas></div><div class="pc" id="pc2"><canvas id="cvPip2"></canvas></div></div>`; vp.appendChild(pip);
     pip.addEventListener('click', e => { const b = e.target.closest('[data-pip]'); if (!b) return; e.stopPropagation(); const v = APP.view, st = APP.settings;
       if (b.dataset.pip === 'swap') setEditForm(v.edit === 'ideal' ? 'cur' : 'ideal');
       if (b.dataset.pip === 'size') st.pipSize = st.pipSize === 'm' ? 's' : 'm';
@@ -13660,7 +13661,9 @@ function focusUI() {
 }
 function pipPlace() { const pip = $('#pipBox'); if (!pip) return; const v = APP.view, st = APP.settings, on = !!v.focus; pip.style.display = on ? '' : 'none'; if (!on) return;
   const c = st.pipCorner || 'br', wPct = st.pipSize === 'm' ? 42 : 30; pip.style.width = wPct + '%'; pip.style.top = c[0] === 't' ? '92px' : ''; pip.style.bottom = c[0] === 'b' ? '58px' : ''; pip.style.left = c[1] === 'l' ? '12px' : ''; pip.style.right = c[1] === 'r' ? '12px' : '';
-  const both = v.layout === 'side'; $('#cvPip2').style.display = both ? '' : 'none'; pip.querySelector('.pipcv').style.gridTemplateColumns = both ? 'minmax(0,1fr) minmax(0,1fr)' : 'minmax(0,1fr)';
+  const both = v.layout === 'side'; $('#pc2').style.display = both ? '' : 'none'; const cvw = pip.querySelector('.pipcv'); cvw.style.gridTemplateColumns = both ? 'minmax(0,1fr) minmax(0,1fr)' : 'minmax(0,1fr)';
+  /* yükseklik sabit piksel: tuval boyutu düzeni etkilemesin (yoksa pencere her karede büyüyordu) */
+  const vw = $('#vpA').getBoundingClientRect(); cvw.style.height = Math.round(Math.min(vw.width * wPct / 100 * 1.25, vw.height * 0.62)) + 'px';
   pip.querySelector('.pipt').textContent = both ? 'MEVCUT | İDEAL' : (v.edit === 'ideal' ? 'MEVCUT' : 'İDEAL'); lookIcons(); }
 if (typeof applyLayout === 'function') { const _alF = applyLayout; applyLayout = function () { _alF.apply(this, arguments); try { if (APP.view.focus == null) APP.view.focus = !!APP.settings.focus; focusUI(); const f = !!APP.view.focus; $('#btnFocus') && $('#btnFocus').classList.toggle('on', f); if (f) { $('#vpB').style.display = 'none'; $('#tagA').textContent = (APP.view.edit === 'ideal' ? 'İDEAL' : 'MEVCUT') + (APP.view.layout === 'overlay' && APP.view.ghost ? ' + GÖLGE' : '') + ' · ODAK'; } pipPlace(); lookIcons(); } catch (e) { console.warn('odak', e); } APP.dirty = true; }; }
 function pipCam() { const c = APP.camA.clone(); if (APP.settings.pipAng === 'tam') { const sideish = Math.abs(Math.sin(c.yaw * D2R)) > 0.7; c.yaw = sideish ? 0 : (getCtx().shootSide === 'L' ? -90 : 90); } return c; }
