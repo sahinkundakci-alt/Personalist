@@ -7011,16 +7011,16 @@ function frDrawOverlay(g, it, s, ctx, opt) {
   const skel = (ev, off, col, dash, wd, red) => { const J = ev.sk.J; const T = p => vadd(p, off); g.lineCap = 'round'; const B = FR_BONES(S);
     const pass = (bones, c, w, d) => { g.strokeStyle = c; g.lineWidth = w; g.setLineDash(d ? [w * 3.2, w * 2.4] : []); g.beginPath(); for (const [a, b] of bones) line3(g, cam, T(J[a]), T(J[b])); g.stroke(); g.setLineDash([]); };
     const isRed = ([a, b]) => red && (red.has(a) || red.has(b)); const nb = B.filter(x => !isRed(x)), rb = B.filter(isRed);
-    if (!dash) pass(B, 'rgba(0,0,0,.55)', wd * 2.3, false);
+    if (!dash) pass(B, SKT() ? 'rgba(0,0,0,.28)' : 'rgba(0,0,0,.55)', wd * 2.3, false);
     pass(nb, col, wd, dash); if (rb.length) { pass(rb, 'rgba(0,0,0,.6)', wd * 2.6, false); pass(rb, 'rgba(255,59,48,1)', wd * 1.35, false); }
     headMarks(g, p => cam.proj(T(p)), J, ev.sk, { ideal: !!dash, lw: Math.max(1.1, wd * 0.55), red: red && red.has('head') });
-    for (const k of ['sh', 'el', 'wr', 'hip', 'kn', 'an']) for (const X of ['R', 'L']) { const q = cam.proj(T(J[k + X])); if (q[2] > 0.1) { const rr = red && red.has(k + X); g.fillStyle = rr ? 'rgba(255,59,48,1)' : col; g.beginPath(); g.arc(q[0], q[1], wd * (rr ? 1.6 : 1.1), 0, 7); g.fill(); if (!dash) { g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = wd * 0.5; g.stroke(); } } } };
+    for (const k of ['sh', 'el', 'wr', 'hip', 'kn', 'an']) for (const X of ['R', 'L']) { const q = cam.proj(T(J[k + X])); if (q[2] > 0.1) { const rr = red && red.has(k + X); g.fillStyle = rr ? 'rgba(255,59,48,1)' : (SKT() && !dash ? skDotCol() : col); g.beginPath(); g.arc(q[0], q[1], wd * (rr ? 1.6 : 1.1) * (SKT() && dash ? 0.7 : 1), 0, 7); g.fill(); if (!dash) { g.strokeStyle = SKT() ? 'rgba(255,255,255,.95)' : 'rgba(0,0,0,.6)'; g.lineWidth = wd * 0.5; g.stroke(); } } } };
   if (sh.ideal && pr.evB) skel(pr.evB, pr.shift, 'rgba(60,207,122,.95)', true, 1.25 * L);
   if (sh.cur) skel(pr.evA, [0, 0, 0], 'rgba(255,255,255,.96)', false, 1.3 * L, redJ);
   if (sh.trail && ctx.ball !== false) {
     const tr = ballTrack(s.cur, ctx, true), trB = ballTrack(s.ideal, ctx, true);
     for (const [T, t, col, off, gh] of [[trB, pr.tB, P.ghost, pr.shift, true], [tr, pr.tA, P.amber, [0, 0, 0], false]]) { if (!T) continue;
-      for (const q of T.pts) { if (!q.p || q.t > t + 1e-6 || q.st !== 'held') continue; const z = cam.proj(vadd(q.p, off)); if (z[2] < 0.1) continue; g.fillStyle = `rgba(${col},${gh ? 0.6 : 0.9})`; g.beginPath(); g.arc(z[0], z[1], (gh ? 2.2 : 3) * L, 0, 7); g.fill(); } }
+      for (const q of T.pts) { if (!q.p || q.t > t + 1e-6 || q.st !== 'held') continue; const z = cam.proj(vadd(q.p, off)); if (z[2] < 0.1) continue; g.fillStyle = `rgba(${col},${gh ? 0.6 : 0.9})`; g.beginPath(); g.arc(z[0], z[1], (gh ? 2.2 : 3) * L * (SKT() ? 0.5 : 1), 0, 7); g.fill(); } }
     if (pr.evA.ball) { const z = cam.proj(pr.evA.ball), e = cam.proj(vadd(pr.evA.ball, [0, BALL_R, 0])); if (z[2] > 0.1) { g.strokeStyle = `rgba(${P.amber},.9)`; g.lineWidth = 2 * L; g.beginPath(); g.arc(z[0], z[1], Math.abs(e[1] - z[1]), 0, 7); g.stroke(); } }
   }
   if (opt.check && c.pts) { const W0 = CAL_STEPS.map(([k]) => frJoint(k, pr.evA, ctx));   // hizalama kontrolü: dokunuş (beyaz) → iskelet (turuncu)
@@ -7029,12 +7029,12 @@ function frDrawOverlay(g, it, s, ctx, opt) {
   if (sh.dev) { const placed = [];
     for (const r of devs) { const pa = jointPos(r.joint, pr.evA, ctx), pb0 = jointPos(r.joint, pr.evB, ctx); if (!pa) continue; const qa = cam.proj(pa); if (qa[2] < 0.1) continue; const col = r.level === 'bad' ? '229,72,77' : '255,196,0';
       if (pb0) { const qb = cam.proj(vadd(pb0, pr.shift)); if (qb[2] > 0.1) { g.strokeStyle = `rgba(${col},.9)`; g.lineWidth = 1.1 * L; g.setLineDash([3 * L, 2.5 * L]); g.beginPath(); g.moveTo(qa[0], qa[1]); g.lineTo(qb[0], qb[1]); g.stroke(); g.setLineDash([]); } }
-      g.strokeStyle = `rgba(${col},1)`; g.lineWidth = 1.5 * L; g.beginPath(); g.arc(qa[0], qa[1], 9 * L, 0, 7); g.stroke();
-      const txt = `${typeof trText === "function" ? trText(r.label) : r.label}: ${sgn(r.diff, 0)}${r.u}`; g.font = `700 ${Math.round(11 * L)}px Barlow, Arial`; const tw = g.measureText(txt).width + 10 * L; let x = qa[0] + 16 * L, y = qa[1] - 8 * L; if (x + tw > c.w) x = qa[0] - 16 * L - tw;
-      for (const py of placed) if (Math.abs(py - y) < 18 * L) y = py + 18 * L; placed.push(y);
-      g.fillStyle = 'rgba(10,13,17,.82)'; roundRect(g, x, y - 12 * L, tw, 17 * L, 4 * L); g.fill(); g.fillStyle = `rgba(${col},1)`; g.fillText(txt, x + 5 * L, y + 1 * L); } }
+      if (SKT()) skJointArc(g, cam, pr.evA.sk.J, r.joint, S, col, L); else { g.strokeStyle = `rgba(${col},1)`; g.lineWidth = 1.5 * L; g.beginPath(); g.arc(qa[0], qa[1], 9 * L, 0, 7); g.stroke(); }
+      const txt = `${typeof trText === "function" ? trText(r.label) : r.label}: ${sgn(r.diff, 0)}${r.u}`; const LL = SKT() ? L * 0.68 : L; g.font = `700 ${Math.round(11 * LL)}px Barlow, Arial`; const tw = g.measureText(txt).width + 10 * LL; let x = qa[0] + 16 * LL, y = qa[1] - 8 * LL; if (x + tw > c.w) x = qa[0] - 16 * LL - tw;
+      for (const py of placed) if (Math.abs(py - y) < 18 * LL) y = py + 18 * LL; placed.push(y);
+      g.fillStyle = 'rgba(10,13,17,.82)'; roundRect(g, x, y - 12 * LL, tw, 17 * LL, 4 * LL); g.fill(); g.fillStyle = `rgba(${col},1)`; g.fillText(txt, x + 5 * LL, y + 1 * LL); } }
   g.restore();
-  if (sh.tags) { const tr = ballTrack(s.cur, ctx, true); const st = tr ? sessStats(s, s.cur, tr) : null; const chips = [it.name.toUpperCase()]; if (st) { if (st.jump >= 3) chips.push(`SIÇRAMA ${fmt(st.jump, 0)} cm`); if (st.relLab) chips.push(st.relLab.toUpperCase()); if (st.motion) chips.push(st.motion === 2 ? 'İKİ HAREKET' : 'TEK HAREKET'); }
+  if (sh.tags) { const tr = ballTrack(s.cur, ctx, true); const st = tr ? sessStats(s, s.cur, tr) : null; const chips = [skHud(it, s)]; if (st) { if (st.jump >= 3) chips.push(`SIÇRAMA ${fmt(st.jump, 0)} cm`); if (st.relLab) chips.push(st.relLab.toUpperCase()); if (st.motion) chips.push(st.motion === 2 ? 'İKİ HAREKET' : 'TEK HAREKET'); }
     let x = 8 * lw / 1.5; const fs = Math.round(11 * lw / 1.5); g.font = `700 ${fs}px "Barlow Condensed", Arial`; for (const t of chips) { const tw = g.measureText(t).width + fs; g.fillStyle = 'rgba(10,13,17,.75)'; roundRect(g, x, 8 * lw / 1.5, tw, fs * 1.6, 4); g.fill(); g.fillStyle = `rgba(${P.amber},1)`; g.fillText(t, x + fs / 2, 8 * lw / 1.5 + fs * 1.15); x += tw + 5; } }
   return devs;
 }
@@ -11605,7 +11605,7 @@ async function ssMediaImport(ns, M) {
 if (typeof importApplyInner === 'function') { const _ia = importApplyInner; importApplyInner = function () {
   const o = APP._imp; const before = new Set(); try { for (const p of APP.data.players) for (const s of p.sessions) before.add(s.id); } catch (e) { }
   _ia(); if (!o || !o.media) return; let ns = null; try { for (const p of APP.data.players) for (const s of p.sessions) if (!before.has(s.id) && s.cur && s.cur.phases && s.cur.phases.length >= 2) ns = s; } catch (e) { }
-  if (ns) ssMediaImport(ns, o.media).catch(e => { console.error(e); toast('Görüntüler alınamadı: ' + e.message); }); }; }
+  if (ns) { APP._ssMediaSid = ns.id; APP._ssMediaP = ssMediaImport(ns, o.media).then(() => ({ ok: true }), e => { console.error(e); toast('Görüntüler alınamadı: ' + e.message); return { ok: false, err: e.message }; }); } }; }
 /* ---- klipleri yükle (belgesel açılırken) ---- */
 async function ssmLoad(s) {
   if (!s) return null; if (SSM.sid === s.id && SSM.clips) return SSM.clips; if (SSM.loading && SSM.loadSid === s.id) return SSM.loading;
@@ -13276,7 +13276,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.27';
+const APP_VER = '9.28';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -15987,7 +15987,7 @@ async function r3Shoot(manual) {
   r3Beep(); const fl = document.createElement('div'); fl.style.cssText = 'position:absolute;inset:0;background:#fff;opacity:.6;transition:opacity .35s;pointer-events:none'; document.querySelector('#liveOv .lvStage').appendChild(fl); setTimeout(() => { fl.style.opacity = 0; setTimeout(() => fl.remove(), 400); }, 30);
   const lm = cur.lm, pts = {}; for (const [k, i] of Object.entries({ nose: 0, eyeL: 2, eyeR: 5, earL: 7, earR: 8, shL: 11, shR: 12, elL: 13, elR: 14, wrL: 15, wrR: 16, hipL: 23, hipR: 24, knL: 25, knR: 26, anL: 27, anR: 28, heelL: 29, heelR: 30, toeL: 31, toeR: 32 })) pts[k] = [Math.round(lm[i].x * 1e4) / 1e4, Math.round(lm[i].y * 1e4) / 1e4];
   const list = R3.shots[R3.mode]; if (R3.ref == null && R3.mode === 'body') R3.ref = cur.arm;
-  const sharp = r3Sharp(c), shot = { i: cur.gh.i, ang: Math.round(cur.ang), tgt: Math.round(cur.gh.ang), src: c.toDataURL('image/jpeg', 0.84), w: c.width, h: c.height, pts, manual: !!manual && !R3.ready, sharp };
+  const sharp = r3Sharp(c), shot = { i: cur.gh.i, ang: Math.round(cur.ang), tgt: Math.round(cur.gh.ang), src: c.toDataURL('image/jpeg', 0.84), w: c.width, h: c.height, pts, manual: !!manual && !R3.ready, sharp, date: Date.now() };
   const j = list.findIndex(s => s.i === shot.i); if (j >= 0) list[j] = shot; else list.push(shot);
   r3Say(list.length >= R3_N[R3.mode] ? L('Tamam, bütün açılar alındı', 'Done, all angles captured') : L('Tamam, dönmeye devam', 'Good, keep turning'));
   setTimeout(() => { R3.busy = false; R3.still = 0; }, 700);
@@ -16140,10 +16140,451 @@ const _shB = setupHTML; setupHTML = function () { return `<div class="card" styl
 const _chB = capHTML; capHTML = function () { const T = (BK.tools || []).filter(i => !i.used); return (T.length ? `<div class="card" style="border-color:var(--am)"><h3>📐 Sıradaki ölçüm fotoğrafları</h3><div class="chips">${T.map(i => `<button class="btn sm" data-bktool="${i.id}">${BK_TOOL[i.k][1]} ${bkLab(i.k)}</button>`).join('')}</div><p class="note">Dokununca araç fotoğraf yüklenmiş olarak açılır; noktaları işaretle, "← SkillSet" ile dön.</p></div>` : '') + _chB(); };
 try { window.__BK = BK; } catch (e) { }
 
+/* ===== v9.28 ▶ İşle ve aç: Hepsini ekle'den tek düğmeyle sonuç =====
+   Sıra: kişi (en başta, zorunlu) → bütün sorular işlemden önce (tasnif + çekim hızı) → videolar/fotoğraflar işlenir → figür, evreler, açılar
+   → evre fotoğrafları ve klipler AYNI adımda hazırlanıp kişiye aktarılır → kayıt geri okunup sayılır (eksik varsa sıkıştırıp yeniden yazar, hâlâ eksikse söyler)
+   → el/ayak/topuk/tutuş fotoğrafları kişinin "Bekleyen ölçümler" listesine → sporcu sayfası açılır. Bir adım hata verirse ham çekimler kişiye saklanır, "Tekrar işle" çıkar. */
+const RUNS = { busy: false };
+const allPlayers = () => (APP.data && APP.data.players) || [];
+function bkWho() { if (!BK.who) { const ok = SS.ath.pid && allPlayers().some(p => p.id === SS.ath.pid); BK.who = ok ? { mode: 'pick', pid: SS.ath.pid } : { mode: allPlayers().length ? 'pick' : 'new', pid: '', name: '', boy: '', kilo: '', side: 'R', birth: '' }; } return BK.who; }
+function whoOK(W) { if (W.mode === 'pick') return !!(W.pid && allPlayers().some(p => p.id === W.pid)); return (W.name || '').trim().length >= 2 && +W.boy >= 100 && +W.boy <= 230 && +W.kilo >= 20 && +W.kilo <= 200; }
+function whoHTML() {
+  const W = bkWho(), P = allPlayers().slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'tr'));
+  return `<style>#ssRoot .bkwf{display:flex;flex-wrap:wrap;gap:6px;margin-top:.5rem}#ssRoot .bkwf input{flex:1 1 90px;min-height:44px;font-size:16px;padding:.4rem .6rem;border-radius:8px;border:1px solid var(--ln);background:rgba(255,255,255,.04);color:inherit}#ssRoot .bkwf input[data-bkwf=name]{flex:3 1 220px}</style><div class="card bkwho" style="border-color:${whoOK(W) ? 'var(--ln)' : 'var(--am)'}"><h3>👤 ${L('Kim için?', 'For whom?')}</h3>
+   <div class="seg"><button class="${W.mode === 'pick' ? 'on' : ''}" data-bkwm="pick">${L('Kayıtlı kişi', 'Saved person')}</button><button class="${W.mode === 'new' ? 'on' : ''}" data-bkwm="new">＋ ${L('Yeni kişi', 'New person')}</button></div>
+   ${W.mode === 'pick' ? `<select data-bkwp style="width:100%;min-height:44px;font-size:16px;margin-top:.5rem"><option value="">— ${L('kişiyi seç', 'choose')} —</option>${P.map(p => `<option value="${p.id}" ${p.id === W.pid ? 'selected' : ''}>${esc(p.name || L('Adsız', 'Unnamed'))}${p.profile && p.profile.boy ? ' · ' + p.profile.boy + ' cm' : ''}</option>`).join('')}</select>`
+    : `<div class="bkwf"><input data-bkwf="name" placeholder="${L('Ad soyad', 'Full name')}" value="${esc(W.name || '')}"><input data-bkwf="boy" type="number" inputmode="numeric" placeholder="${L('Boy (cm)', 'Height (cm)')}" value="${esc(W.boy || '')}"><input data-bkwf="kilo" type="number" inputmode="numeric" placeholder="${L('Kilo', 'Weight')}" value="${esc(W.kilo || '')}"><input data-bkwf="birth" type="number" inputmode="numeric" placeholder="${L('Doğum yılı', 'Birth year')}" value="${esc(W.birth || '')}">
+      <div class="seg"><button class="${W.side !== 'L' ? 'on' : ''}" data-bkws="R">${L('Sağ el', 'Right hand')}</button><button class="${W.side === 'L' ? 'on' : ''}" data-bkws="L">${L('Sol el', 'Left hand')}</button></div></div>`}
+   <p class="note">${L('Sonuçlar bu kişiye bugünkü oturum olarak eklenir; işlem bitince kişinin sayfası açılır.', 'Results become today\'s session for this person; their page opens at the end.')}</p></div>`;
+}
+function bkGoState() { const b = document.querySelector('[data-bkgo]'); if (!b) return; const W = bkWho(); const its = BK.items, busy = its.some(i => i.st === 'wait' || i.st === 'run'), ask = its.filter(i => i.st === 'ok' && i.ask && !i.spare), fpsNeed = !BK.fps && its.some(i => /^shot/.test(i.k || '') && !i.spare), any = its.some(i => i.st === 'ok' && i.k && !i.spare);
+  const why = busy ? L('İnceleniyor…', 'Checking…') : ask.length ? L('Önce soruları cevapla', 'Answer the questions first') : fpsNeed ? L('Çekim hızını seç', 'Choose the frame rate') : !whoOK(W) ? L('Önce kişiyi seç', 'Choose the person first') : !any ? L('Dosya yok', 'No files') : '';
+  b.disabled = !!why || RUNS.busy; b.textContent = why || '▶ ' + L('İşle ve aç', 'Process and open'); }
+if (typeof bkRender === 'function') { const _bkrR = bkRender; bkRender = function () { _bkrR.apply(this, arguments); try { const P = document.getElementById('bkPanel'); if (!P || !BK.open) return; const hd = P.querySelector('.bkhd'); if (hd && !P.querySelector('.bkwho')) hd.insertAdjacentHTML('afterend', whoHTML()); bkGoState(); } catch (e) { console.warn(e); } }; }
+document.addEventListener('click', e => { const t = e.target; if (!t.closest) return;
+  const m = t.closest('[data-bkwm]'); if (m) { const W = bkWho(); W.mode = m.dataset.bkwm; bkRender(); return; }
+  const sd = t.closest('[data-bkws]'); if (sd) { bkWho().side = sd.dataset.bkws; bkRender(); return; } });
+document.addEventListener('change', e => { const s = e.target.closest && e.target.closest('[data-bkwp]'); if (s) { bkWho().pid = s.value; bkRender(); } });
+document.addEventListener('input', e => { const f = e.target.closest && e.target.closest('[data-bkwf]'); if (f) { bkWho()[f.dataset.bkwf] = f.value; bkGoState(); const c = document.querySelector('.bkwho'); if (c) c.style.borderColor = whoOK(bkWho()) ? 'var(--ln)' : 'var(--am)'; } });
+ROOT.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-bkgo]')) { e.stopImmediatePropagation(); e.preventDefault(); runGo(); } }, true);
+/* her yükleme kime ait: başka kişiden kalan adım yanlış kişiye gitmesin */
+if (typeof loadMedia === 'function') { const _lmR = loadMedia; loadMedia = async function (k) { const W = BK.who; const r = await _lmR.apply(this, arguments); try { if (SS.media[k]) SS.media[k]._who = RUNS.key || SS.ath.pid || ('new:' + (SS.ath.name || '')); } catch (e) { } return r; }; }
+const RUN_STEPS = [['who', 'Kişi'], ['proc', 'Videolar ve fotoğraflar işleniyor'], ['img', 'Evre fotoğrafları ve klipler'], ['fig', 'Figür, evreler, açılar'], ['xfer', 'Kişiye aktarım'], ['chk', 'Kayıt kontrolü'], ['meas', 'Ölçüm fotoğrafları'], ['open', 'Sporcu sayfası']];
+async function runGo(opt) {
+  opt = opt || {}; if (RUNS.busy) return; const W = bkWho(); if (!whoOK(W)) { toast(L('Önce kişiyi seç ya da yeni kişiyi yaz.', 'Choose or enter the person first.')); return; }
+  const its = BK.items.filter(i => i.st === 'ok' && i.k && !i.spare), stepIts = its.filter(i => BK_STEP[i.k] && STEPS[i.k]), toolIts = its.filter(i => BK_TOOL[i.k]);
+  if (!stepIts.length && !toolIts.length) { toast(L('İşlenecek dosya yok.', 'Nothing to process.')); return; }
+  RUNS.busy = true; const errs = []; const R = (id, st, txt) => { try { runSet(id, st, txt); } catch (e) { } if (st === 'err') errs.push(id); };
+  runOpen(L('İşle ve aç', 'Process and open'), RUN_STEPS);
+  let pid = null, sid = null, exp = { ph: 0, cl: 0, ex: 0 }, stored = null;
+  try {
+    /* 1 · kişi */
+    if (W.mode === 'pick') { const p = allPlayers().find(x => x.id === W.pid); SS_API.usePlayer(W.pid); RUNS.key = W.pid; R('who', 'ok', esc(p.name || '')); }
+    else { SS.ath.pid = null; Object.assign(SS.ath, { name: W.name.trim().slice(0, 60), boy: +W.boy, kilo: +W.kilo, side: W.side === 'L' ? 'L' : 'R' }); ssSave(); RUNS.key = 'new:' + SS.ath.name; R('who', 'ok', esc(SS.ath.name) + ' · ' + L('yeni kişi', 'new person')); }
+    /* 2 · temizlik + işleme */
+    let cleared = 0; for (const k of Object.keys(SS.media)) { if (stepIts.some(i => i.k === k)) continue; const m = SS.media[k]; if (m && m._who !== RUNS.key) { delete SS.media[k]; cleared++; } }
+    SS._fps = SS._fps || {}; for (const it of stepIts) SS._fps[it.k] = /^shot/.test(it.k) ? (BK.fps || 'n') : 'n';
+    BK.open = false; bkRender(); SS.tab = 'cap'; render();
+    let n = 0; const fails = [];
+    for (const it of stepIts) { const lab = `${stepIts.indexOf(it) + 1}/${stepIts.length} · ${bkLab(it.k)}`; R('proc', 'run', lab); const tick = setInterval(() => { const m = SS.media[it.k]; if (m && m.prog > 0) runSet('proc', 'run', `${lab} · %${Math.min(100, Math.round(m.prog > 1 ? m.prog : m.prog * 100))}`); }, 1000); try { await loadMedia(it.k, it.f); const m = SS.media[it.k]; if (m && m.status === 'done') n++; else fails.push(bkLab(it.k) + (m && m.err ? ': ' + m.err : '')); } catch (e) { fails.push(bkLab(it.k) + ': ' + e.message); } finally { clearInterval(tick); } }
+    try { bkCheckSync(); } catch (e) { }
+    if (stepIts.length) R('proc', !fails.length ? 'ok' : n ? 'warn' : 'err', `${n}/${stepIts.length} ${L('çekim işlendi', 'captures processed')}${fails.length ? ' · ' + L('sorun', 'problem') + ': ' + esc(fails.join(', ')) : ''}${BK.sync && BK.sync.txt ? ' · ' + esc(BK.sync.txt) : ''}${cleared ? ' · ' + L(`önceki kişiden kalan ${cleared} adım temizlendi`, `${cleared} old steps cleared`) : ''}`);
+    else R('proc', 'skip', L('yalnız ölçüm fotoğrafları', 'measurement photos only'));
+    /* 3 · görüntüler: aktarımdan ÖNCE hazır olmalı (eskiden "hazırlanıyor" bitmeden aktarılınca kayboluyordu) */
+    const K = doneMedia('skill'); SS.withMedia = true;
+    if (K) { R('img', 'run', L('evre fotoğrafları ve klip çıkarılıyor…', 'extracting phase photos and clip…')); try { K._mediaBusy = true; K.media = null; K.media = await mediaForCode(K); } catch (e) { K.media = null; R('img', 'err', L('görüntü çıkarılamadı: ', 'could not extract: ') + esc(e.message)); } finally { K._mediaBusy = false; }
+      if (K.media) { exp = { ph: (K.media.phases || []).length, cl: (K.media.clips || []).length, ex: (K.media.extra || []).length }; R('img', exp.ph ? 'ok' : 'warn', `${exp.ph} ${L('evre fotoğrafı', 'phase photos')} · ${exp.cl} ${L('klip', 'clips')}${exp.ex ? ' · ' + exp.ex + ' ' + L('ek fotoğraf', 'extra photos') : ''}`); } }
+    else R('img', 'skip', L('yandan şut videosu yok', 'no side shot video'));
+    /* 4 · figür */
+    let code = ''; try { code = buildPPFA(); } catch (e) { R('fig', 'err', L('figür kurulamadı: ', 'figure failed: ') + esc(e.message)); }
+    if (code) { SS._pp = code; let o = null; try { o = parseCode(code); } catch (e) { } const nph = o && o.session && o.session.phases ? o.session.phases.length : 0; R('fig', 'ok', nph ? `${nph} ${L('evre · açılar ve top yolu', 'phases · angles and ball path')}` : L('ölçüler ve duruş (şut videosu yok)', 'measures and posture (no shot video)')); }
+    /* 5 · aktarım */
+    if (code) { R('xfer', 'run', L('kişiye ekleniyor…', 'adding…')); const r = await runTransfer(code, W); pid = r.pid; sid = r.sid; R('xfer', pid ? (r.mr && r.mr.ok === false ? 'warn' : 'ok') : 'err', r.msg); }
+    else if (W.mode === 'pick') pid = W.pid;
+    /* 6 · kayıt kontrolü */
+    if (sid && K && K.media && (exp.ph || exp.cl)) { R('chk', 'run', L('kayıtlar geri okunuyor…', 'reading back…')); stored = await runVerify(sid, exp); R('chk', stored.ok ? 'ok' : 'err', stored.msg); }
+    else R('chk', 'skip', '—');
+    /* 7 · ölçüm fotoğrafları → bekleyen liste */
+    if (toolIts.length && pid) { try { const c = await pendAdd(pid, toolIts.map(i => ({ k: i.k, name: (BK_TOOL[i.k] || ['Ölçüm'])[0], file: i.f }))); R('meas', 'ok', `${c} ${L('fotoğraf "Bekleyen ölçümler" listesinde: noktaları sen işaretleyeceksin', 'photos in "Pending measures"')}`); } catch (e) { R('meas', 'err', esc(e.message)); } }
+    else R('meas', 'skip', toolIts.length ? L('kişi oluşmadı', 'no person') : L('yok', 'none'));
+    /* hata varsa ham çekimleri kişiye sakla (Tekrar işle) */
+    let raw = false; if (errs.length && pid) { try { await VDB.put('raw|' + pid, { date: Date.now(), raw: ssRawPack() }); raw = true; } catch (e) { console.warn('ham yedek', e); } }
+    /* 8 · sporcu sayfası */
+    if (pid) { const p = allPlayers().find(x => x.id === pid); if (p) { p.lastRun = { date: today(), sid, ph: exp.ph, cl: exp.cl, ex: exp.ex, sph: stored ? stored.nf : null, scl: stored ? stored.nc : null, errs: errs.slice(), raw }; try { Store.touch('player', p); } catch (e) { } }
+      try { if (typeof ssClose === 'function') ssClose(); } catch (e) { } APP.cur.pid = pid; try { if (sid) selectSession(sid); } catch (e) { } try { fillHeader(); } catch (e) { } try { navGo('pl.prof'); } catch (e) { } R('open', 'ok', esc((p && p.name) || '')); }
+    else R('open', 'err', L('kişi oluşmadı', 'no person created'));
+  } catch (e) { console.error(e); R('open', 'err', esc(e.message)); }
+  finally { RUNS.busy = false; try { runFinish({ pid, sid, errs }); } catch (e) { } }
+}
+async function runTransfer(code, W) {
+  let o; try { o = parseCode(code); } catch (e) { return { msg: L('kod okunamadı: ', 'could not read: ') + esc(e.message) }; }
+  const D = window.document; const ex = W.mode === 'pick' && allPlayers().some(p => p.id === W.pid); if (ex) APP.cur.pid = W.pid;
+  const r = D.createElement('input'); r.type = 'radio'; r.name = 'impTo'; r.value = ex ? 'cur' : 'new'; r.checked = true; r.style.display = 'none'; D.body.appendChild(r);
+  APP._ssMediaP = null; APP._ssMediaSid = null; APP._imp = o;
+  try { importApply(); } catch (e) { return { msg: L('aktarılamadı: ', 'transfer failed: ') + esc(e.message) }; } finally { r.remove(); }
+  const p = player(); if (!p) return { msg: L('kişi bulunamadı', 'person not found') }; if (!ex && W.birth && +W.birth > 1900) { p.birth = String(W.birth); try { Store.touch('player', p); } catch (e) { } }
+  try { SS.ath.pid = p.id; ssSave(); } catch (e) { }
+  let mr = null; if (APP._ssMediaP) mr = await Promise.race([APP._ssMediaP, new Promise(res => setTimeout(() => res({ ok: false, err: L('zaman aşımı', 'timeout') }), 90000))]);
+  const sid = APP._ssMediaSid || (p.sessions && p.sessions.length ? p.sessions[p.sessions.length - 1].id : null);
+  return { pid: p.id, sid, mr, msg: `${esc(p.name || '')} · ${ex ? L('kayıtlı kişiye bugünkü oturum', 'new session for saved person') : L('yeni kişi oluşturuldu', 'new person created')}${mr && mr.ok === false ? ' · ' + L('görüntüler alınamadı: ', 'footage failed: ') + esc(mr.err || '') : ''}` };
+}
+async function runVerify(sid, exp) {
+  const read = async () => { let a = [], c = []; try { a = await FDB.get(sid); } catch (e) { } try { c = await VDB.get(sid + '|ssclip'); } catch (e) { } return { nf: Array.isArray(a) ? a.filter(x => x && x.src).length : 0, nc: Array.isArray(c) ? c.length : 0 }; };
+  let r = await read(); const want = exp.ph + exp.ex;
+  if (r.nf < exp.ph && FR.cache[sid] && FR.cache[sid].length) {   /* yeniden yaz: fotoğrafları küçültüp sıkıştır */
+    try { const small = await Promise.all(FR.cache[sid].map(async it => { const { img, ...rest } = it; if (!img) return rest; const sc = Math.min(1, 640 / Math.max(it.w || 1, it.h || 1)); const c = window.document.createElement('canvas'); c.width = Math.round((it.w || img.naturalWidth) * sc); c.height = Math.round((it.h || img.naturalHeight) * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return Object.assign(rest, { src: c.toDataURL('image/jpeg', 0.72), w: c.width, h: c.height }); }));
+      await FDB.put(sid, small); r = await read(); } catch (e) { console.warn(e); } }
+  const ok = r.nf >= exp.ph && (!exp.cl || r.nc >= exp.cl);
+  return Object.assign(r, { ok, msg: ok ? `${r.nf} ${L('fotoğraf', 'photos')} · ${r.nc} ${L('klip kaydedildi ✓', 'clips saved ✓')}` : `${L('eksik kayıt', 'missing')}: ${L('beklenen', 'expected')} ${want} ${L('fotoğraf', 'photos')} / ${exp.cl} ${L('klip', 'clips')}, ${L('kayıtlı', 'saved')} ${r.nf} / ${r.nc}. ${L('Cihaz belleği dolu olabilir; ham çekimler kişiye saklandı, "Tekrar işle" ile yeniden dene.', 'Device storage may be full; raw captures kept, retry.')}` });
+}
+/* kişinin sayfasındaki "Tekrar işle": saklanan ham çekimlerle aynı akış */
+async function runRaw(raw) {
+  if (!raw || !Array.isArray(raw.steps)) { toast(L('Saklı ham çekim yok.', 'No raw captures.')); return; }
+  BK.items = raw.steps.filter(s => s.file && STEPS[s.k]).map(s => ({ id: Math.random().toString(36).slice(2, 8), f: s.file, kind: s.kind || bkKind(s.file), st: 'ok', k: s.k, conf: 1, why: L('saklı ham çekim', 'saved raw capture') }));
+  const sh = raw.steps.find(s => /^shot/.test(s.k) && s.fpsMode); BK.fps = sh ? sh.fpsMode : 'n'; BK.fpsSet = true;
+  if (raw.ath && raw.ath.pid && allPlayers().some(p => p.id === raw.ath.pid)) BK.who = { mode: 'pick', pid: raw.ath.pid };
+  if (raw.r360 && typeof R3 !== 'undefined') { R3.shots.body = raw.r360.body || []; R3.shots.head = raw.r360.head || []; }
+  await runGo();
+}
+try { window.__ssRunRaw = runRaw; } catch (e) { }
+
+/* ===== v9.28 önden şut: diz içe kapanma açısı (FPPA) — kalça–diz–ayak bileği açısının 180°'den farkı, çöküşün dibinde ===== */
+if (typeof frontShot === 'function') { const _fsF = frontShot; frontShot = function (m) { const r = _fsF.apply(this, arguments); try { fppaRows(m, r); } catch (e) { console.warn('fppa', e); } return r; }; }
+function fppaRows(m, r) {
+  if (!r || !Array.isArray(r.rows) || !(r.dip >= 0)) return; const f = m.frames[r.dip]; if (!f || !f.Ls) return; const P = i => [f.Ls[i * 4] * m.w, f.Ls[i * 4 + 1] * m.h];
+  const legs = [[LM.hipR, LM.knR, LM.anR], [LM.hipL, LM.knL, LM.anL]].map(([h, k, a]) => ({ h: P(h), k: P(k), a: P(a) })); const midX = (legs[0].h[0] + legs[1].h[0]) / 2;
+  const out = legs.map(Q => { const u = [Q.h[0] - Q.k[0], Q.h[1] - Q.k[1]], v = [Q.a[0] - Q.k[0], Q.a[1] - Q.k[1]]; const d = Math.hypot(u[0], u[1]) * Math.hypot(v[0], v[1]) || 1; const ang = Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / d))) * 180 / Math.PI;
+    const t = (Q.k[1] - Q.h[1]) / ((Q.a[1] - Q.h[1]) || 1), lx = Q.h[0] + (Q.a[0] - Q.h[0]) * t, med = Math.abs(lx - midX) - Math.abs(Q.k[0] - midX); return { x: Q.k[0], v: (med >= 0 ? 1 : -1) * (180 - ang) }; });
+  const dirR = r.dirR || -1; const right = dirR > 0 ? (out[0].x > out[1].x ? out[0] : out[1]) : (out[0].x < out[1].x ? out[0] : out[1]), left = right === out[0] ? out[1] : out[0];
+  const lvF = v => v >= 15 ? 'bad' : v >= 8 ? 'warn' : 'ok', nt = L('önden, çöküşün dibinde · + içe · tahmin', 'front, at the dip · + inward · estimate');
+  r.rows.splice(2, 0, row(L('Diz içe kapanma (FPPA) · sağ', 'Knee valgus (FPPA) · right'), right.v, '°', lvF(right.v), nt), row(L('Diz içe kapanma (FPPA) · sol', 'Knee valgus (FPPA) · left'), left.v, '°', lvF(left.v), nt));
+}
+
+/* ===== v9.28 ince çizgi: SkillSet canlı iskelet ve sonuç kareleri ===== */
+if (typeof liveTick === 'function') { const _ltS = liveTick; liveTick = function () { const a = arguments; return skThinRun(0.55, () => _ltS.apply(this, a)); }; }
+if (typeof drawSkel === 'function') { const _dsS = drawSkel; drawSkel = function () { const a = arguments; return skThinRun(0.5, () => _dsS.apply(this, a)); }; }
+
+/* ===== v9.28 360: önceden çekilmiş fotoğrafları seç · noktaları elle düzelt · açısını değiştir ===== */
+const R3_KEYS = ['nose', 'eyeL', 'eyeR', 'earL', 'earR', 'shL', 'shR', 'elL', 'elR', 'wrL', 'wrR', 'hipL', 'hipR', 'knL', 'knR', 'anL', 'anR', 'heelL', 'heelR', 'toeL', 'toeR'];
+const R3_IDX = { nose: 0, eyeL: 2, eyeR: 5, earL: 7, earR: 8, shL: 11, shR: 12, elL: 13, elR: 14, wrL: 15, wrR: 16, hipL: 23, hipR: 24, knL: 25, knR: 26, anL: 27, anR: 28, heelL: 29, heelR: 30, toeL: 31, toeR: 32 };
+const R3_LAB = { nose: 'Burun', eyeL: 'Sol göz', eyeR: 'Sağ göz', earL: 'Sol kulak', earR: 'Sağ kulak', shL: 'Sol omuz', shR: 'Sağ omuz', elL: 'Sol dirsek', elR: 'Sağ dirsek', wrL: 'Sol bilek', wrR: 'Sağ bilek', hipL: 'Sol kalça', hipR: 'Sağ kalça', knL: 'Sol diz', knR: 'Sağ diz', anL: 'Sol ayak bileği', anR: 'Sağ ayak bileği', heelL: 'Sol topuk', heelR: 'Sağ topuk', toeL: 'Sol ayak ucu', toeR: 'Sağ ayak ucu' };
+const R3_BONES = [['earL', 'eyeL'], ['eyeL', 'nose'], ['nose', 'eyeR'], ['eyeR', 'earR'], ['shL', 'shR'], ['shL', 'elL'], ['elL', 'wrL'], ['shR', 'elR'], ['elR', 'wrR'], ['shL', 'hipL'], ['shR', 'hipR'], ['hipL', 'hipR'], ['hipL', 'knL'], ['knL', 'anL'], ['anL', 'heelL'], ['heelL', 'toeL'], ['anL', 'toeL'], ['hipR', 'knR'], ['knR', 'anR'], ['anR', 'heelR'], ['heelR', 'toeR'], ['anR', 'toeR']];
+const r3PtsOf = lm => { const o = {}; for (const [k, i] of Object.entries(R3_IDX)) o[k] = [Math.round(lm[i].x * 1e4) / 1e4, Math.round(lm[i].y * 1e4) / 1e4]; return o; };
+async function r3Import(files) {
+  if (!files || !files.length) return; const mode = R3.mode, list = R3.shots[mode]; if (!R3.ghosts || !R3.ghosts.length) R3.ghosts = r3Ghosts(mode);
+  let pl = null; try { pl = await mpGet('IMAGE'); } catch (e) { toast(L('İskelet modeli açılamadı.', 'Pose model failed.')); return; }
+  const msg = document.getElementById('lvMsg'); const ask = [];
+  for (let n = 0; n < files.length; n++) { const f = files[n]; try { if (msg) lvSay(msg, L(`Fotoğraf ${n + 1}/${files.length} inceleniyor`, `Photo ${n + 1}/${files.length}`), '#ffb020');
+      const url = URL.createObjectURL(f), im = new Image(); im.src = url; await im.decode(); const sc = Math.min(1, 900 / im.naturalHeight), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      let r = null; try { r = pl.detect(c); } catch (e) { } const lm = r && r.landmarks && r.landmarks[0], wl = r && r.worldLandmarks && r.worldLandmarks[0];
+      const shot = { src: c.toDataURL('image/jpeg', 0.84), w: c.width, h: c.height, pts: lm ? r3PtsOf(lm) : null, manual: false, sharp: r3Sharp(c), file: true, date: f.lastModified || Date.now(), fname: (f.name || '').slice(0, 40) };
+      const vis = lm ? Math.min(lm[11].visibility ?? 1, lm[12].visibility ?? 1) : 0;
+      if (!lm || !wl || vis < 0.35) { ask.push({ shot, why: L('kişi net bulunamadı', 'person not clear') }); continue; }
+      const ang = r3Ang(wl[11].x - wl[12].x, -(wl[11].z - wl[12].z)); shot.ang = Math.round(ang);
+      const free = R3.ghosts.filter(gh => !list.some(s => s.i === gh.i)).map(gh => ({ gh, d: Math.abs(r3Diff(ang, gh.ang)) })).sort((a, b) => a.d - b.d);
+      if (free.length && free[0].d <= 20) { shot.i = free[0].gh.i; shot.tgt = Math.round(free[0].gh.ang); list.push(shot); }
+      else ask.push({ shot, why: free.length ? L(`ölçülen açı ${Math.round(ang)}° · en yakın boş dilim ${Math.round(free[0].gh.ang)}°`, `angle ${Math.round(ang)}°`) : L('boş açı kalmadı', 'no free angle'), sug: free.length ? free[0].gh.i : null });
+    } catch (e) { console.warn('360 foto', e); } }
+  if (ask.length) r3AskSlots(ask); else { const rv = document.getElementById('r3Rev'); if (rv) rv.remove(); r3Review(); }
+}
+function r3SlotOpts(sel, list) { return R3.ghosts.slice().sort((a, b) => a.ang - b.ang).map(gh => `<option value="${gh.i}" ${gh.i === sel ? 'selected' : ''}>${Math.round(gh.ang)}°${list.some(s => s.i === gh.i) ? ' · ' + L('dolu (değiştir)', 'taken (replace)') : ''}</option>`).join(''); }
+function r3AskSlots(ask) {
+  const st = document.querySelector('#liveOv .lvStage'); if (!st) return; const list = R3.shots[R3.mode]; const old = document.getElementById('r3Ask'); if (old) old.remove();
+  const d = document.createElement('div'); d.id = 'r3Ask'; d.style.cssText = 'position:absolute;inset:0;background:#15171b;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:12px;z-index:5';
+  d.innerHTML = `<h2 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-size:28px">${L('Bu fotoğraflar hangi açı?', 'Which angle are these?')}</h2><p style="margin:0;color:#c9c5bc">${L('Program emin olamadı. Halkadaki açıyı seç; 0° sporcunun ilk (önden) çekim yönüdür.', 'Pick the angle on the ring.')}</p>
+   ${ask.map((a, j) => `<div style="display:flex;gap:12px;align-items:center;background:#22252b;border-radius:12px;padding:10px"><img src="${a.shot.src}" style="width:90px;height:120px;object-fit:cover;border-radius:8px"><div style="flex:1"><b>${esc(a.shot.fname || L('Fotoğraf', 'Photo'))}</b><div style="color:#9aa6b5;font-size:14px">${esc(a.why)}</div>
+     <select data-r3as="${j}" style="margin-top:6px;min-height:44px;font-size:16px;width:100%"><option value="">✕ ${L('Kullanma', 'Skip')}</option>${r3SlotOpts(a.sug, list)}</select></div></div>`).join('')}
+   <div style="display:flex;gap:10px"><button id="r3AskOk" class="r3Pri">${L('Yerleştir', 'Place')}</button></div>`;
+  st.appendChild(d);
+  d.querySelector('#r3AskOk').onclick = () => { d.querySelectorAll('[data-r3as]').forEach(s => { if (s.value === '') return; const a = ask[+s.dataset.r3as], i = +s.value, gh = R3.ghosts.find(g => g.i === i); a.shot.i = i; a.shot.tgt = Math.round(gh ? gh.ang : 0); const k = list.findIndex(x => x.i === i); if (k >= 0) list[k] = a.shot; else list.push(a.shot); });
+    d.remove(); const rv = document.getElementById('r3Rev'); if (rv) rv.remove(); r3Review(); };
+}
+function r3Act(i, mode, rv) {
+  const list = R3.shots[mode], s = list.find(x => x.i === i); if (!s) { rv.remove(); return; }
+  const old = document.getElementById('r3Sheet'); if (old) old.remove(); const d = document.createElement('div'); d.id = 'r3Sheet';
+  d.style.cssText = 'position:absolute;left:0;right:0;bottom:0;background:#0b0f14;border-top:2px solid #f5a623;padding:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;z-index:6';
+  d.innerHTML = `<b style="flex:1 1 100%">${Math.round(s.tgt != null ? s.tgt : s.ang)}° ${s.file ? '· 📁 ' + esc(s.fname || '') : ''}</b>${s.pts ? `<button data-r3a="pts">✋ ${L('Noktaları düzelt', 'Fix points')}</button>` : ''}<span style="display:flex;gap:6px;align-items:center">🎯 <select data-r3a="ang" style="min-height:44px;font-size:16px">${r3SlotOpts(i, list.filter(x => x !== s))}</select></span><button data-r3a="del">🗑 ${L('Sil · yeniden çek', 'Delete · retake')}</button><button data-r3a="x">${L('Vazgeç', 'Cancel')}</button>`;
+  rv.appendChild(d);
+  const redo = () => { rv.remove(); r3Review(); };
+  d.onclick = e => { const b = e.target.closest('button[data-r3a]'); if (!b) return; e.stopPropagation(); const a = b.dataset.r3a;
+    if (a === 'x') d.remove();
+    else if (a === 'del') { const j = list.indexOf(s); if (j >= 0) list.splice(j, 1); rv.remove(); }
+    else if (a === 'pts') { ptEdit({ title: `360 · ${Math.round(s.tgt != null ? s.tgt : s.ang)}°`, src: s.src, w: s.w, h: s.h, pts: s.pts, auto: s.pts0 || s.pts, keys: R3_KEYS, labels: R3_LAB, bones: R3_BONES, note: L('İkiz bu noktalarla kurulur. Yanlış duran noktayı sürükle.', 'The twin is built from these points.'),
+        onSave: (pts, man) => { if (!s.pts0) s.pts0 = JSON.parse(JSON.stringify(s.pts)); s.pts = pts; s.manPts = man; redo(); } }); } };
+  d.onchange = e => { const sel = e.target.closest('select[data-r3a="ang"]'); if (!sel) return; e.stopPropagation(); const ni = +sel.value, gh = R3.ghosts.find(g => g.i === ni); const other = list.find(x => x.i === ni && x !== s); if (other) { other.i = s.i; other.tgt = s.tgt; } s.i = ni; s.tgt = Math.round(gh ? gh.ang : 0); redo(); };
+}
+if (typeof r3Review === 'function') { const _rvR = r3Review; r3Review = function () { _rvR.apply(this, arguments); try { const rv = document.getElementById('r3Rev'); if (!rv) return; const mode = R3.mode, list = R3.shots[mode];
+  rv.querySelectorAll('[data-r3re]').forEach(b => { const s = list.find(x => x.i === +b.dataset.r3re); if (!s) return; const lb = b.querySelector('b'); if (lb) lb.textContent += (s.file ? ' · 📁' : '') + (s.manPts && s.manPts.length ? ' · ✋' : ''); });
+  const p0 = rv.querySelector('p'); if (p0) p0.innerHTML = p0.innerHTML.replace(/Bir kareye dokunursan silinir ve o açı yeniden çekilir\./, '').replace(/Tap a photo to delete and retake it\./, ''); const ds = list.map(s => s.date || Date.now()); const span = ds.length ? Math.max(...ds) - Math.min(...ds) : 0; const p = rv.querySelector('p');
+  if (p) p.insertAdjacentHTML('afterend', `<p style="margin:0;color:#c9c5bc">${L('Bir kareye dokun: noktaları düzelt, açısını değiştir ya da sil.', 'Tap a photo: fix points, change angle or delete.')}</p>${span > 20 * 3600e3 ? `<p style="margin:0;color:#ffb020">⚠ ${L(`Fotoğraflar farklı günlerden (${new Date(Math.min(...ds)).toLocaleDateString('tr-TR')} – ${new Date(Math.max(...ds)).toLocaleDateString('tr-TR')}). Kıyafet, ışık ya da mesafe farklıysa ikiz bozuk çıkabilir.`, 'Photos from different days: the twin may look off.')}</p>` : ''}`);
+  const ft = rv.querySelector('#r3Save'); if (ft) ft.insertAdjacentHTML('beforebegin', `<button id="r3Pick2">📁 ${L('Fotoğraf seç', 'Pick photos')}</button>`);
+  const orig = rv.onclick; rv.onclick = e => { const t = e.target.closest('[data-r3re]'); if (t) { r3Act(+t.dataset.r3re, mode, rv); return; } if (e.target.closest('#r3Pick2')) { const f = document.getElementById('r3File'); if (f) f.click(); return; } if (orig) orig.call(rv, e); };
+  } catch (e) { console.warn(e); } }; }
+if (typeof r3Open === 'function') { const _roR = r3Open; r3Open = function () { _roR.apply(this, arguments); try { const o = document.getElementById('liveOv'), d = o && o.querySelector('#r3Done'); if (!d || o.querySelector('#r3Pick')) return;
+  d.insertAdjacentHTML('beforebegin', `<button id="r3Pick">📁 ${L('Fotoğraf seç', 'Pick photos')}</button><input type="file" id="r3File" accept="image/*" multiple hidden>`);
+  o.querySelector('#r3Pick').onclick = () => o.querySelector('#r3File').click(); o.querySelector('#r3File').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; r3Import(fs); }; } catch (e) { console.warn(e); } }; }
+try { window.__R3 = { open: m => r3Open(m), R3, imp: f => r3Import(f), review: () => r3Review() }; } catch (e) { }
+
+
   ['click', 'input', 'change', 'keydown', 'keyup', 'pointerdown'].forEach(t => ROOT.addEventListener(t, e => e.stopPropagation()));
   const api = { SS, started: false, start() { ssLoad(); render(); api.started = true; }, render() { render(); }, usePlayer(pid) { if (typeof SS_API !== 'undefined') SS_API.usePlayer(pid); }, loadMedia: (k, f) => loadMedia(k, f), twinSample: () => twinSample(), rawRestore: (r, f) => ssRawRestore(r, f) };
   return api;
 })();
+/* ===== v9.28 İnce çizgi görünümü: fotoğraf, rapor, belgesel ve SkillSet canlı iskelet =====
+   Saç teli inceliğinde iskelet, küçük eklem noktaları (turuncu ya da beyaz, beyaz halkalı); açı yayı yalnız hatalı eklemde,
+   küçük hap etiketle. Ayarlar → "Çizgi: İnce / Kalın" ve "Eklem noktası: Turuncu / Beyaz". Varsayılan: ince + turuncu. */
+function SKT() { try { return !APP.settings || APP.settings.skThin !== false; } catch (e) { return true; } }
+function skDotCol() { try { return APP.settings && APP.settings.skDot === 'white' ? 'rgba(255,255,255,1)' : 'rgba(245,166,35,1)'; } catch (e) { return 'rgba(245,166,35,1)'; } }
+/* bir çizim fonksiyonu çalışırken tüm çizgi kalınlıklarını k ile çarp (eşzamanlı çizimler için) */
+const SKTH = { depth: 0, saved: [], k: 1 };
+function skThinRun(k, fn) {
+  if (!SKT()) return fn();
+  if (SKTH.depth === 0) {
+    const protos = [window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype, window.OffscreenCanvasRenderingContext2D && OffscreenCanvasRenderingContext2D.prototype].filter(Boolean);
+    SKTH.saved = protos.map(P => [P, Object.getOwnPropertyDescriptor(P, 'lineWidth')]).filter(x => x[1] && x[1].set);
+    for (const [P, d] of SKTH.saved) Object.defineProperty(P, 'lineWidth', { configurable: true, enumerable: d.enumerable, get: d.get, set(v) { d.set.call(this, Math.max(0.75, v * SKTH.k)); } });
+  }
+  SKTH.depth++; const prevK = SKTH.k; SKTH.k = k;
+  try { return fn(); }
+  finally { SKTH.k = prevK; SKTH.depth--; if (SKTH.depth === 0) { for (const [P, d] of SKTH.saved) Object.defineProperty(P, 'lineWidth', d); SKTH.saved = []; } }
+}
+/* hatalı eklemde açı yayı (GymBul tarzı): eklemi iki komşusuyla birleştiren kısa yay + soluk dilim */
+function skJointArc(g, cam, J, joint, S, col, L) {
+  try {
+    const G = S === 'R' ? 'L' : 'R';
+    const JM = { knS: 'kn' + S, knG: 'kn' + G, hipS: 'hip' + S, shS: 'sh' + S, elS: 'el' + S, wrS: 'wr' + S, anS: 'an' + S, chest: 'chest', spine: 'lumbar' };
+    const k = JM[joint]; if (!k || !J[k]) return; const X = k.slice(-1), base = /[RL]$/.test(k) ? k.slice(0, -1) : k;
+    const NB = { kn: ['hip' + X, 'an' + X], hip: ['sh' + X, 'kn' + X], sh: ['hip' + X, 'el' + X], el: ['sh' + X, 'wr' + X], an: ['kn' + X, 'ballF' + X], wr: ['el' + X, 'tip' + X], chest: ['neck', 'lumbar'], lumbar: ['chest', 'pelvis'] }[base];
+    if (!NB || !J[NB[0]] || !J[NB[1]]) return; const q = cam.proj(J[k]), a = cam.proj(J[NB[0]]), b = cam.proj(J[NB[1]]); if (q[2] < 0.1 || a[2] < 0.1 || b[2] < 0.1) return;
+    let a1 = Math.atan2(a[1] - q[1], a[0] - q[0]), a2 = Math.atan2(b[1] - q[1], b[0] - q[0]); let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    const r = 9 * L; g.save(); g.fillStyle = `rgba(${col},.15)`; g.beginPath(); g.moveTo(q[0], q[1]); g.arc(q[0], q[1], r, a1, a1 + d, d < 0); g.closePath(); g.fill();
+    g.strokeStyle = `rgba(${col},1)`; g.lineWidth = 1.8 * L; g.beginPath(); g.arc(q[0], q[1], r, a1, a1 + d, d < 0); g.stroke(); g.restore();
+  } catch (e) { }
+}
+/* üst bilgi satırı: EVRE · ms · kare no */
+function skHud(it, s) {
+  let t = it.name.toUpperCase();
+  try { const i = s.cur.phases.findIndex(p => p.name === it.name); if (i >= 0) { const T = phaseTimes(s.cur)[i]; if (isFinite(T)) t += ` · ${Math.round(T)} ms`; }
+    const fps = (s.ssVideo && +s.ssVideo.fps) || (s.vmeas && +s.vmeas.fps) || 0; if (fps && it.vt != null && isFinite(+it.vt)) t += ` · K ${Math.round(+it.vt * fps)}`; } catch (e) { }
+  return t;
+}
+/* sarmalayıcılar: fotoğraf bindirme (Kare Kare + raporlar), fotoğraflı belgesel, belgeseldeki gerçek klip */
+if (typeof frDrawOverlay === 'function') { const _fdoT = frDrawOverlay; frDrawOverlay = function () { const a = arguments; return skThinRun(0.42, () => _fdoT.apply(this, a)); }; }
+if (typeof frAnim === 'function') { const _faT = frAnim; frAnim = function () { const a = arguments; return skThinRun(0.5, () => _faT.apply(this, a)); }; }
+if (typeof docClipScene === 'function') { const _dcT = docClipScene; docClipScene = function () { const a = arguments; return skThinRun(0.5, () => _dcT.apply(this, a)); }; }
+function skSetToggle(key, val, msg) { try { APP.settings[key] = val; localStorage.setItem('ppfa_settings', JSON.stringify(APP.settings)); } catch (e) { } APP.dirty = true; try { if (FR.open) frDraw(); } catch (e) { } try { renderNav(); } catch (e) { } toast(msg); }
+/* menü: Ayarlar'a iki seçenek; Sporcu'ya bekleyen ölçümler */
+if (typeof navTree === 'function') { const _ntT = navTree; navTree = function () {
+  const T = _ntT(); try {
+    const st = T.find(x => x.k === 'st'); if (st) { st.items.splice(3, 0,
+      { id: 'st.thin', t: `✏️ Çizgi: ${SKT() ? 'İnce' : 'Kalın'} (dokun: değiştir)`, grp: '', go: { fn: () => skSetToggle('skThin', !SKT(), SKT() ? 'İnce çizgi açık.' : 'Kalın çizgiye dönüldü.') } },
+      { id: 'st.dot', t: `● Eklem noktası: ${APP.settings.skDot === 'white' ? 'Beyaz' : 'Turuncu'} (dokun: değiştir)`, grp: '', go: { fn: () => skSetToggle('skDot', APP.settings.skDot === 'white' ? 'amber' : 'white', 'Eklem noktası rengi değişti.') } }); }
+    const pl = T.find(x => x.k === 'pl'); const p = player(); const n = p && Array.isArray(p.pend) ? p.pend.length : 0;
+    if (pl && n) pl.items.splice(2, 0, { id: 'pl.pend', t: `📐 Bekleyen ölçümler (${n})`, grp: '', go: { tab: 'player', card: 'Son çekim' } });
+  } catch (e) { console.warn(e); } return T; }; }
+
+/* ===== v9.28 ✋ Elle nokta düzeltme (ortak düzenleyici) =====
+   Fotoğraf üstünde iskelet noktaları: noktaya dokun ve sürükle (nokta parmağın altında kalmaz, göreli kayar), büyüteç açılır.
+   ↶ geri al · ⟲ otomatiğe dön · ＋/− yakınlaştır (boş yeri sürükleyerek kaydır, iki parmakla da yakınlaşır).
+   Elle değişen noktalar turuncu; kaydedince çağıran taraf yeniden hesaplar. */
+function ptEditClose() { const o = document.getElementById('ptEd'); if (o) o.remove(); }
+function ptEdit(o) {
+  ptEditClose(); o = o || {};
+  const clone = x => JSON.parse(JSON.stringify(x || {}));
+  const st = { pts: clone(o.pts), auto: clone(o.auto || o.pts), undo: [], sel: null, z: 1, px: 0, py: 0, act: new Map(), drag: null, pan: null, pinch: null, loupe: null };
+  const keys = o.keys || Object.keys(st.pts); const lab = o.labels || {};
+  const ov = document.createElement('div'); ov.id = 'ptEd';
+  ov.innerHTML = `<style>#ptEd{position:fixed;inset:0;z-index:10050;background:#05070a;display:flex;flex-direction:column;color:#e9e6df;font-family:Barlow,Arial,sans-serif;touch-action:none}
+#ptEd .pt-top{display:flex;gap:8px;align-items:center;padding:8px 10px;background:#0b0f14;flex-wrap:wrap}#ptEd .pt-top b{font-size:16px}#ptEd .pt-top .nt{color:#9aa6b5;font-size:13px;flex:1;min-width:160px}
+#ptEd button{background:#1b222c;color:#fff;border:1px solid #2c3440;border-radius:10px;padding:7px 12px;font-size:15px;min-height:42px}#ptEd button.pri{background:#f5a623;color:#15171b;border:0;font-weight:700}
+#ptEd .pt-st{position:relative;flex:1;overflow:hidden}#ptEd canvas.pt-cv{position:absolute;inset:0;width:100%;height:100%}
+#ptEd canvas.pt-lp{position:absolute;width:150px;height:150px;border-radius:50%;border:2px solid #f5a623;box-shadow:0 4px 16px rgba(0,0,0,.6);display:none;pointer-events:none;background:#000}
+#ptEd .pt-ch{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#0b0f14}#ptEd .pt-ch button{white-space:nowrap;font-size:13px;min-height:34px;padding:4px 10px}#ptEd .pt-ch button.on{border-color:#f5a623}#ptEd .pt-ch button.man{color:#f5a623}</style>
+   <div class="pt-top"><b>✋ ${esc(o.title || 'Noktaları düzelt')}</b><span class="nt">${esc(o.note || 'Noktaya dokun ve sürükle; büyüteç tam yeri gösterir. Turuncu = elle düzeltildi.')}</span>
+    <button data-pt="undo">↶ Geri al</button><button data-pt="reset">⟲ Otomatiğe dön</button><button data-pt="zin">＋</button><button data-pt="zout">－</button><button data-pt="x">İptal</button><button data-pt="ok" class="pri">✓ Kaydet</button></div>
+   <div class="pt-st"><canvas class="pt-cv"></canvas><canvas class="pt-lp" width="300" height="300"></canvas></div><div class="pt-ch"></div>`;
+  document.body.appendChild(ov);
+  const cv = ov.querySelector('.pt-cv'), lp = ov.querySelector('.pt-lp'), chips = ov.querySelector('.pt-ch');
+  const img = new Image(); let W = o.w || 1, H = o.h || 1;
+  const isMan = k => { const a = st.pts[k], b = st.auto[k]; if (!a) return false; if (!b) return true; return Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.0015; };
+  const fit = () => { const r = cv.getBoundingClientRect(), f = Math.min(r.width / W, r.height / H) * st.z; return { f, ox: (r.width - W * f) / 2 + st.px, oy: (r.height - H * f) / 2 + st.py, r }; };
+  const toImg = (x, y) => { const F = fit(); return [(x - F.ox) / F.f, (y - F.oy) / F.f]; };
+  function drawChips() { chips.innerHTML = keys.filter(k => st.pts[k]).map(k => `<button data-ptk="${esc(k)}" class="${st.sel === k ? 'on' : ''} ${isMan(k) ? 'man' : ''}">${isMan(k) ? '✋ ' : ''}${esc(lab[k] || k)}</button>`).join(''); }
+  function draw() {
+    const dpr = Math.min(2, devicePixelRatio || 1), r = cv.getBoundingClientRect(); if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#05070a'; g.fillRect(0, 0, r.width, r.height); const F = fit();
+    if (img.complete && img.naturalWidth) g.drawImage(img, F.ox, F.oy, W * F.f, H * F.f);
+    const P = k => st.pts[k] ? [F.ox + st.pts[k][0] * W * F.f, F.oy + st.pts[k][1] * H * F.f] : null;
+    g.lineCap = 'round'; for (const [a, b] of (o.bones || [])) { const p = P(a), q = P(b); if (!p || !q) continue; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 3.2; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.92)'; g.lineWidth = 1.5; g.stroke(); }
+    for (const k of keys) { const p = P(k); if (!p) continue; const sel = st.sel === k, man = isMan(k); g.fillStyle = man ? '#f5a623' : '#fff'; g.strokeStyle = '#000'; g.lineWidth = 1.2; g.beginPath(); g.arc(p[0], p[1], sel ? 7.5 : 5, 0, 7); g.fill(); g.stroke();
+      if (sel) { g.font = '700 13px Barlow, Arial'; const t = lab[k] || k, tw = g.measureText(t).width + 10; g.fillStyle = 'rgba(10,13,17,.85)'; g.fillRect(p[0] + 10, p[1] - 22, tw, 18); g.fillStyle = '#f5a623'; g.fillText(t, p[0] + 15, p[1] - 9); } }
+    if (st.loupe && st.pts[st.loupe]) { const p = st.pts[st.loupe], sp = P(st.loupe), lg = lp.getContext('2d'), Z = 3.2, src = 150 / Z / 2 / (F.f || 1); lp.style.display = 'block';
+      const left = sp[0] > F.r.width * 0.5 ? 12 : F.r.width - 162; lp.style.left = left + 'px'; lp.style.top = '12px';
+      lg.setTransform(2, 0, 0, 2, 0, 0); lg.fillStyle = '#000'; lg.fillRect(0, 0, 150, 150); const cx = p[0] * W, cy = p[1] * H;
+      if (img.complete) lg.drawImage(img, cx - src, cy - src, src * 2, src * 2, 0, 0, 150, 150);
+      const s2 = 150 / (src * 2); for (const [a, b] of (o.bones || [])) { if (a !== st.loupe && b !== st.loupe) continue; const A = st.pts[a], B = st.pts[b]; if (!A || !B) continue; lg.strokeStyle = 'rgba(255,255,255,.9)'; lg.lineWidth = 1.2; lg.beginPath(); lg.moveTo((A[0] * W - cx + src) * s2, (A[1] * H - cy + src) * s2); lg.lineTo((B[0] * W - cx + src) * s2, (B[1] * H - cy + src) * s2); lg.stroke(); }
+      lg.strokeStyle = '#f5a623'; lg.lineWidth = 1.2; lg.beginPath(); lg.moveTo(75, 58); lg.lineTo(75, 92); lg.moveTo(58, 75); lg.lineTo(92, 75); lg.stroke(); lg.beginPath(); lg.arc(75, 75, 4, 0, 7); lg.stroke(); }
+    else lp.style.display = 'none';
+  }
+  const near = (x, y) => { const F = fit(); let best = null, bd = 30; for (const k of keys) { const p = st.pts[k]; if (!p) continue; const d = Math.hypot(F.ox + p[0] * W * F.f - x, F.oy + p[1] * H * F.f - y); if (d < bd) { bd = d; best = k; } } return best; };
+  const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); st.act.set(e.pointerId, [x, y]);
+    if (st.act.size === 2) { st.drag = null; st.loupe = null; const [a, b] = [...st.act.values()]; st.pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: st.z }; draw(); return; }
+    const k = near(x, y); if (k) { st.sel = k; st.loupe = k; st.drag = { k, x, y, p0: st.pts[k].slice(), moved: false }; } else { st.sel = null; st.pan = { x, y, px: st.px, py: st.py }; } drawChips(); draw(); });
+  cv.addEventListener('pointermove', e => { if (!st.act.has(e.pointerId)) return; const [x, y] = pos(e); st.act.set(e.pointerId, [x, y]);
+    if (st.pinch && st.act.size === 2) { const [a, b] = [...st.act.values()]; st.z = Math.max(1, Math.min(8, st.pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / (st.pinch.d || 1))); draw(); return; }
+    if (st.drag) { const F = fit(), d = st.drag; const nx = d.p0[0] + (x - d.x) / (F.f * W), ny = d.p0[1] + (y - d.y) / (F.f * H); st.pts[d.k] = [Math.max(0, Math.min(1, nx)), Math.max(0, Math.min(1, ny))]; d.moved = true; draw(); return; }
+    if (st.pan) { st.px = st.pan.px + (x - st.pan.x); st.py = st.pan.py + (y - st.pan.y); draw(); } });
+  const up = e => { st.act.delete(e.pointerId); if (st.act.size < 2) st.pinch = null; if (st.drag) { if (st.drag.moved) st.undo.push({ k: st.drag.k, p: st.drag.p0 }); st.drag = null; st.loupe = null; drawChips(); draw(); } st.pan = null; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  ov.addEventListener('click', e => { const b = e.target.closest('[data-pt],[data-ptk]'); if (!b) return; if (b.dataset.ptk) { st.sel = b.dataset.ptk; st.loupe = null; drawChips(); draw(); return; }
+    const a = b.dataset.pt;
+    if (a === 'undo') { const u = st.undo.pop(); if (u) { st.pts[u.k] = u.p; st.sel = u.k; } }
+    else if (a === 'reset') { st.pts = clone(st.auto); st.undo = []; }
+    else if (a === 'zin') st.z = Math.min(8, st.z * 1.5); else if (a === 'zout') { st.z = Math.max(1, st.z / 1.5); if (st.z === 1) { st.px = 0; st.py = 0; } }
+    else if (a === 'x') { ptEditClose(); if (o.onCancel) o.onCancel(); return; }
+    else if (a === 'ok') { const man = keys.filter(isMan); ptEditClose(); try { o.onSave && o.onSave(st.pts, man); } catch (er) { console.error(er); toast('Kaydedilemedi: ' + er.message); } return; }
+    drawChips(); draw(); });
+  img.onload = () => { W = o.w || img.naturalWidth; H = o.h || img.naturalHeight; draw(); };
+  if (o.img && o.img.naturalWidth) { img.src = o.img.src; } else if (typeof o.src === 'string') img.src = o.src; else if (o.img && o.img.toDataURL) img.src = o.img.toDataURL('image/jpeg', 0.9);
+  window.addEventListener('resize', draw, { once: true }); drawChips(); setTimeout(draw, 30);
+}
+
+/* ===== v9.28 İşle ve aç: ilerleme paneli · kişinin sayfasında "Son çekim" kartı · bekleyen ölçümler · tekrar işle ===== */
+const RUNP = { steps: [] };
+function runOpen(title, steps) {
+  let o = document.getElementById('runOv'); if (o) o.remove(); o = document.createElement('div'); o.id = 'runOv'; RUNP.steps = steps.map(([id, t]) => ({ id, t, st: 'wait', txt: '' }));
+  o.innerHTML = `<style>#runOv{position:fixed;right:12px;bottom:12px;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;z-index:650;background:#11151b;border:1px solid #2c3440;border-left:4px solid var(--am,#f5a623);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.55);color:#e9e6df;font-family:Barlow,Arial,sans-serif}
+#runOv.low{z-index:70}#runOv .rh{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #222a34}#runOv .rh b{font-size:17px;flex:1}#runOv .rl{padding:8px 12px;display:flex;flex-direction:column;gap:6px}
+#runOv .rr{display:grid;grid-template-columns:24px 1fr;gap:2px 8px;align-items:start;font-size:15px}#runOv .rr i{font-style:normal;text-align:center}#runOv .rr span.t{color:#9aa6b5;font-size:13px;grid-column:2}
+#runOv .rr.run i{color:#f5a623}#runOv .rr.ok i{color:#2fc86e}#runOv .rr.err i{color:#e5484d}#runOv .rr.warn i{color:#ffb020}#runOv .rr.skip{opacity:.55}#runOv .rf{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;border-top:1px solid #222a34}
+#runOv button{background:#1b222c;color:#fff;border:1px solid #2c3440;border-radius:10px;padding:7px 12px;font-size:15px;min-height:40px}#runOv button.pri{background:#f5a623;color:#15171b;border:0;font-weight:700}</style>
+   <div class="rh"><b>▶ ${esc(title)}</b><button data-runx title="Kapat">✕</button></div><div class="rl"></div><div class="rf"></div>`;
+  document.body.appendChild(o); runDraw();
+  o.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.runx != null) { o.remove(); return; } const a = b.dataset.rgo; if (!a) return;
+    if (a === 'fr') openFrames(); else if (a === 'bf') navGo('bf.all'); else if (a === 'oz') navGo('oz.rep'); else if (a === 'film') openFilm(); else if (a === 'pl') navGo('pl.prof'); else if (a === 'retry') runRetry(b.dataset.pid); });
+}
+function runDraw() { const o = document.getElementById('runOv'); if (!o) return; const IC = { wait: '·', run: '⏳', ok: '✓', err: '✗', warn: '!', skip: '–' };
+  o.querySelector('.rl').innerHTML = RUNP.steps.map(s => `<div class="rr ${s.st}"><i>${IC[s.st] || '·'}</i><span>${esc(s.t)}</span>${s.txt ? `<span class="t">${s.txt}</span>` : ''}</div>`).join(''); }
+function runSet(id, st, txt) { const s = RUNP.steps.find(x => x.id === id); if (!s) return; s.st = st; if (txt != null) s.txt = txt; runDraw(); }
+function runFinish(r) {
+  const o = document.getElementById('runOv'); if (!o) return; o.classList.add('low'); const bad = (r.errs || []).length;
+  o.querySelector('.rh b').textContent = bad ? '⚠ Bitti · sorun var' : '✓ Hazır'; for (const s of RUNP.steps) if (s.st === 'wait' || s.st === 'run') s.st = 'skip'; runDraw();
+  o.querySelector('.rf').innerHTML = r.pid ? `${r.sid ? '<button data-rgo="fr" class="pri">🎞 Kare Kare</button><button data-rgo="bf">⚑ Bulgular</button><button data-rgo="oz">📄 Özet rapor</button><button data-rgo="film">🎬 Belgesel</button>' : ''}<button data-rgo="pl">👤 Sporcu sayfası</button>${bad ? `<button data-rgo="retry" data-pid="${r.pid}">↻ Tekrar işle</button>` : ''}<button data-runx>Kapat</button>` : '<button data-runx>Kapat</button>';
+  try { refreshTab(); } catch (e) { }
+}
+async function runRetry(pid) {
+  let rec = null; try { rec = await VDB.get('raw|' + pid); } catch (e) { }
+  if (!rec || !rec.raw) { toast('Bu kişi için saklı ham çekim yok. Dosyaları SkillSet → 📥 Hepsini ekle ile yeniden seç.'); return; }
+  ssOpen(); setTimeout(() => { try { window.__ssRunRaw(rec.raw); } catch (e) { toast('Tekrar işlenemedi: ' + e.message); } }, 200);
+}
+/* ---- bekleyen ölçümler: dosya cihazda (VDB), listesi kişide ---- */
+async function pendAdd(pid, list) {
+  const p = APP.data.players.find(x => x.id === pid); if (!p) throw new Error('kişi yok'); p.pend = Array.isArray(p.pend) ? p.pend : []; let n = 0;
+  for (const it of list) { const id = Math.random().toString(36).slice(2, 10); await VDB.put('pend|' + id, { blob: it.file, name: it.file.name || 'foto.jpg', type: it.file.type || 'image/jpeg', k: it.k }); p.pend.push({ id, k: it.k, name: it.name, date: new Date().toISOString().slice(0, 10) }); n++; }
+  try { Store.touch('player', p); } catch (e) { } return n;
+}
+async function pendOpen(id) {
+  const p = player(), it = (p.pend || []).find(x => x.id === id); if (!it) return; let rec = null; try { rec = await VDB.get('pend|' + id); } catch (e) { }
+  if (!rec || !rec.blob) { toast('Fotoğraf bu cihazda bulunamadı; listeden kaldır ve aracı elle aç.'); return; }
+  const f = rec.blob instanceof File ? rec.blob : new File([rec.blob], rec.name || 'foto.jpg', { type: rec.type || 'image/jpeg' });
+  it.opened = true; try { Store.touch('player', p); } catch (e) { }
+  if (it.k === 'footmap') { openFootmap('take'); return; } CAP.type = it.k; openCapture();
+  setTimeout(() => { try { const inp = document.getElementById('capFile'), dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) { toast('Fotoğrafı araçta "Seç" ile aç.'); } }, 350);
+}
+async function pendDel(id) { const p = player(); p.pend = (p.pend || []).filter(x => x.id !== id); try { await VDB.del('pend|' + id); } catch (e) { } try { Store.touch('player', p); } catch (e) { } refreshTab(); }
+/* ---- kişinin sayfası: "Son çekim" kartı en üstte ---- */
+function lastRunCard(p) {
+  const r = p.lastRun, pend = Array.isArray(p.pend) ? p.pend : []; if (!r && !pend.length) return '';
+  const ses = r && r.sid ? (p.sessions || []).find(s => s.id === r.sid) : null; const dt = r ? String(r.date || '').split('-').reverse().join('.') : '';
+  const line = r ? (r.ph || r.cl ? `<p>${r.sph != null && r.sph < r.ph ? '⚠' : '✓'} ${r.sph != null ? r.sph : r.ph} evre/ek fotoğraf · ${r.scl != null ? r.scl : r.cl} iskeletli klip${r.sph != null ? ' <span class="note">(kayıttan okundu)</span>' : ''}</p>` : '<p class="note">Bu çekimde şut videosu yoktu (ölçü ve duruş).</p>') : '';
+  return `<div class="card" style="border-color:var(--am)"><h3>📥 Son çekim${dt ? ' · ' + esc(dt) : ''}<span style="display:none">Oyuncu Profili</span></h3>${line}
+   ${r && r.errs && r.errs.length ? `<p class="lv-bad">Bazı adımlar tamamlanamadı${r.raw ? '; ham çekimler bu cihazda saklı.' : '.'}</p>` : ''}
+   <div class="row" style="gap:.4rem;flex-wrap:wrap">${ses ? `<button class="btn sm pri" data-lrg="fr">🎞 Kare Kare</button><button class="btn sm" data-lrg="bf">⚑ Bulgular</button><button class="btn sm" data-lrg="oz">📄 Özet rapor</button><button class="btn sm" data-lrg="film">🎬 Belgesel</button>` : ''}${r && r.raw ? `<button class="btn sm" data-lrg="retry">↻ Tekrar işle</button>` : ''}</div>
+   ${pend.length ? `<h4 style="margin:.8rem 0 .3rem">📐 Bekleyen ölçümler (${pend.length})</h4><p class="note">Bu fotoğraflarda noktaları sen işaretlersin; dokununca araç fotoğraf yüklenmiş açılır.</p><div class="row" style="gap:.4rem;flex-wrap:wrap">${pend.map(x => `<span class="row" style="gap:2px"><button class="btn sm ${x.opened ? '' : 'pri'}" data-pdo="${x.id}">${x.opened ? '✓ ' : ''}${esc(x.name)}</button><button class="btn sm" data-pdx="${x.id}" title="Listeden kaldır">✕</button></span>`).join('')}</div>` : ''}</div>`;
+}
+if (typeof playerTab === 'function') { const _ptR = playerTab; playerTab = function () { let c = ''; try { c = lastRunCard(player()); } catch (e) { console.warn(e); } return c + _ptR.apply(this, arguments); }; }
+document.addEventListener('click', e => { const t = e.target; if (!t.closest) return; const g = t.closest('[data-lrg]'), o = t.closest('[data-pdo]'), x = t.closest('[data-pdx]');
+  if (g) { const p = player(), r = p.lastRun || {}; if (r.sid && session().id !== r.sid) try { selectSession(r.sid); } catch (er) { } const a = g.dataset.lrg;
+    if (a === 'fr') openFrames(); else if (a === 'bf') navGo('bf.all'); else if (a === 'oz') navGo('oz.rep'); else if (a === 'film') openFilm(); else if (a === 'retry') runRetry(p.id); }
+  else if (o) pendOpen(o.dataset.pdo); else if (x) pendDel(x.dataset.pdx); });
+/* yeni kişi: boydan türeyen uzunluklar verilmemişse 194 cm şablonunu sporcunun boyuna ölçekle (eskiden 173 cm'lik sporcuya 204 cm kulaç yazılıyordu) */
+if (typeof newPlayer === 'function') { const _npR = newPlayer; newPlayer = function (name, prof, post) { prof = Object.assign({}, prof || {}); const b = +prof.boy;
+  if (b > 90 && b < 240) { const k = b / 194; for (const [key, v] of [['govde', 58], ['kol', 84], ['bacak', 106], ['kulac', 204]]) if (prof[key] == null || !isFinite(+prof[key])) prof[key] = Math.round(v * k); }
+  return _npR.call(this, name, prof, post); }; }
+
+/* ===== v9.28 Kare Kare: evre fotoğrafında tüm iskeleti elle düzelt =====
+   Başlangıç noktaları hizalanmış modelin fotoğraftaki izdüşümü. Düzeltilen noktalar fotoğrafa kaydedilir (it.man2d);
+   çizimde model iskeleti yerine bu noktalar çıkar ("✋ elle düzeltildi" işaretiyle — raporda da).
+   Yandan fotoğrafta diz, kalça, gövde, dirsek ve omuz açıları noktalardan ölçülür; koç onaylarsa o evrenin mevcut figürüne uygulanır. */
+const FRM_KEYS = ['head', 'neck', 'shR', 'elR', 'wrR', 'shL', 'elL', 'wrL', 'pelvis', 'hipR', 'knR', 'anR', 'ballFR', 'hipL', 'knL', 'anL', 'ballFL'];
+const FRM_LAB = { head: 'Baş', neck: 'Boyun', pelvis: 'Leğen ortası', shR: 'Sağ omuz', elR: 'Sağ dirsek', wrR: 'Sağ bilek', shL: 'Sol omuz', elL: 'Sol dirsek', wrL: 'Sol bilek', hipR: 'Sağ kalça', knR: 'Sağ diz', anR: 'Sağ ayak bileği', ballFR: 'Sağ ayak ucu', hipL: 'Sol kalça', knL: 'Sol diz', anL: 'Sol ayak bileği', ballFL: 'Sol ayak ucu' };
+const FRM_BONES = [['head', 'neck'], ['neck', 'shR'], ['neck', 'shL'], ['shR', 'elR'], ['elR', 'wrR'], ['shL', 'elL'], ['elL', 'wrL'], ['neck', 'pelvis'], ['pelvis', 'hipR'], ['pelvis', 'hipL'], ['hipR', 'knR'], ['knR', 'anR'], ['anR', 'ballFR'], ['hipL', 'knL'], ['knL', 'anL'], ['anL', 'ballFL']];
+function frmAuto(s, it, ctx) {
+  const c = frCalibFor(s, it), pr = frPair(s, it.name, ctx); if (!c || !pr) return null; const cam = new Camera(c.cam); cam.setup(c.w, c.h); const J = pr.evA.sk.J, out = {};
+  for (const k of FRM_KEYS) { const p = J[k === 'head' ? 'head' : k]; if (!p) continue; const q = cam.proj(p); if (q[2] < 0.1) continue; out[k] = [Math.max(0, Math.min(1, q[0] / c.w)), Math.max(0, Math.min(1, q[1] / c.h))]; }
+  return Object.keys(out).length >= 8 ? out : null;
+}
+/* yandan fotoğraftan açılar (görüntü y aşağı) */
+function frmAngles(P, w, h, S) {
+  const A = k => P[k] ? [P[k][0] * w, P[k][1] * h] : null; const ang = (a, b, c) => { if (!a || !b || !c) return null; const u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]]; const d = Math.hypot(...u) * Math.hypot(...v); if (!d) return null; return Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / d))) * 180 / Math.PI; };
+  const G = S === 'R' ? 'L' : 'R', o = {}; const fw = (() => { const a = A('an' + S), t = A('ballF' + S); return a && t ? Math.sign(t[0] - a[0]) || 1 : 1; })();
+  for (const X of [S, G]) { const kn = ang(A('hip' + X), A('kn' + X), A('an' + X)); if (kn != null) o['kn' + X] = 180 - kn; const hp = ang(A('sh' + X), A('hip' + X), A('kn' + X)); if (hp != null) o['hpF' + X] = 180 - hp; }
+  const sh = A('sh' + S), hp = A('hip' + S); if (sh && hp) o.trunkFlex = Math.atan2(fw * (sh[0] - hp[0]), hp[1] - sh[1]) * 180 / Math.PI;
+  const el = ang(A('sh' + S), A('el' + S), A('wr' + S)); if (el != null) o['elb' + S] = 180 - el; const se = ang(A('hip' + S), A('sh' + S), A('el' + S)); if (se != null) o['shE' + S] = se;
+  for (const k in o) o[k] = Math.round(o[k] * 10) / 10; return o;
+}
+function frManOpen() {
+  const s = session(), items = frItems(s), it = items[FR.sel]; if (!it || !it.img) { toast('Önce bir fotoğraf seç.'); return; }
+  const ctx = getCtx(); const auto = frmAuto(s, it, ctx);
+  if (!auto && !it.man2d) { toast('Önce 📐 Hizala ile iskeleti fotoğrafa oturt; sonra noktaları düzeltebilirsin.'); return; }
+  ptEdit({ title: `${it.name} · noktaları düzelt`, img: it.img, w: it.w, h: it.h, pts: it.man2d || auto, auto: auto || it.man2d, keys: FRM_KEYS, labels: FRM_LAB, bones: FRM_BONES,
+    note: 'Yanlış duran eklemi sürükle (büyüteçle). Kaydedince çizim bu noktalarla yapılır; yandan fotoğrafta açıları figüre de uygulayabilirsin.',
+    onSave: (pts, man) => { if (!man.length) { delete it.man2d; delete it.manKeys; frSave(); frUI(); frDraw(); toast('Otomatik noktalara dönüldü.'); return; }
+      it.man2d = pts; it.manKeys = man; frSave(); frUI(); frDraw(); frmApplyAsk(s, it, ctx, man, auto); } });
+}
+function frmApplyAsk(s, it, ctx, man, auto) {
+  const ph = s.cur.phases.find(p => p.name === it.name); if (!ph || it.extra) { toast(`${man.length} nokta elle düzeltildi.`); return; }
+  const S = ctx.shootSide, A1 = frmAngles(it.man2d, it.w, it.h, S), A0 = auto ? frmAngles(auto, it.w, it.h, S) : null, a = {};
+  /* fotoğraftaki açı farkı modele eklenir (kamera eğik olsa da tutarlı): yeni = şu an + (düzeltilmiş − otomatik) */
+  for (const k in A1) { const cur = ph.pose[k]; if (A0 && A0[k] != null && cur != null) { const dlt = A1[k] - A0[k]; if (Math.abs(dlt) >= 1) a[k] = Math.round((cur + dlt) * 10) / 10; } else if (!A0) a[k] = A1[k]; } const LBL = { ['kn' + S]: 'Diz (şut tarafı)', ['kn' + (S === 'R' ? 'L' : 'R')]: 'Diz (diğer)', ['hpF' + S]: 'Kalça bükülme', ['hpF' + (S === 'R' ? 'L' : 'R')]: 'Kalça (diğer)', trunkFlex: 'Gövde öne eğim (+ öne)', ['elb' + S]: 'Dirsek bükülme', ['shE' + S]: 'Omuz (kol yüksekliği)' };
+  const touch = new Set(); for (const k of man) { if (/^(kn|an|ballF)/.test(k) || /^hip/.test(k)) { const X = k.slice(-1); touch.add('kn' + X); touch.add('hpF' + X); } if (/^(sh|hip|pelvis|neck)/.test(k)) { touch.add('trunkFlex'); touch.add('hpF' + S); } if (/^(sh|el|wr)/.test(k)) { const X = k.slice(-1); if (X === S) { touch.add('elb' + S); touch.add('shE' + S); } } }
+  const rows = Object.keys(a).filter(k => (touch.has(k) || k === 'trunkFlex') && LBL[k]).map(k => { const cur = ph.pose[k]; return `<tr><td>${LBL[k]}</td><td class="mono">${cur != null ? fmt(cur, 0) + '°' : '—'}</td><td class="mono"><b>${fmt(a[k], 0)}°</b></td><td><input type="checkbox" data-frmk="${k}" checked></td></tr>`; });
+  if (!rows.length) { toast(`${man.length} nokta elle düzeltildi (açıya etkisi yok).`); return; }
+  openModal('Düzeltilen noktalardan ölçülen açılar', `<p class="note">${esc(it.name)} · yandan fotoğraf. İşaretli açılar bu evrenin <b>mevcut</b> figürüne yazılır; analiz ve raporlar yeniden hesaplanır. Açıların yanında "elle" işareti kalır.</p>
+    <table class="tbl"><tr><th>Açı</th><th>Şu an</th><th>Yeni</th><th></th></tr>${rows.join('')}</table>`,
+    `<button class="btn" data-frmx>Sadece çizimde kalsın</button><button class="btn pri" data-frmok>Figüre uygula</button>`);
+  const M = document.getElementById('modal'); const h = e => { if (e.target.closest('[data-frmx]')) { closeModal(); M.removeEventListener('click', h); toast('Noktalar fotoğrafa kaydedildi.'); }
+    else if (e.target.closest('[data-frmok]')) { const ks = [...M.querySelectorAll('[data-frmk]')].filter(x => x.checked).map(x => x.dataset.frmk); closeModal(); M.removeEventListener('click', h); frmApply(s, ph, a, ks, ctx); } };
+  if (M) M.addEventListener('click', h);
+}
+function frmApply(s, ph, a, ks, ctx) {
+  if (!ks.length) return; const legK = ks.filter(k => /^(kn|hpF)/.test(k));
+  for (const k of ks) if (!legK.includes(k) || !ph.plant) ph.pose[k] = a[k];
+  /* ayaklar yerde sabit evre: diz/kalça açısı ayak yeri + kalça konumundan çözülür → hedef açılara ulaşan kalça yüksekliği ve ileri-geri konumu aranır */
+  if (ph.plant && legK.length) { try { const d = ctx.dims, q = JSON.parse(JSON.stringify(ph.pose)); q.pelvDrop = q.pelvDrop || 0; q.pelvZ = q.pelvZ || 0;
+      const cost = x => { const r = plantSolve(fillPose(JSON.parse(JSON.stringify(x)), ctx.posture, d), d); let c = 0; for (const k of legK) c += ((r[k] - a[k]) / 10) ** 2; return c; };
+      coordDescent(q, ['pelvDrop', 'pelvZ'], cost, [8, 4, 2, 1, 0.5], 3); ph.pose.pelvDrop = Math.round(q.pelvDrop * 10) / 10; ph.pose.pelvZ = Math.round(q.pelvZ * 10) / 10; syncPlantAngles(ph, ctx); } catch (e) { console.warn('plant', e); } }
+  ph.man = [...new Set([...(ph.man || []), ...ks])];
+  try { bump(); } catch (e) { } try { persist(); } catch (e) { } APP.dirty = true; try { refreshTab(); } catch (e) { } try { frUI(); frDraw(); } catch (e) { }
+  toast(`${ks.length} açı figüre uygulandı (${ph.name}).`);
+}
+/* çizim: elle düzeltilmiş fotoğrafta model iskeleti yerine noktalar */
+if (typeof frDrawOverlay === 'function') { const _fdoM = frDrawOverlay; frDrawOverlay = function (g, it, s, ctx, opt) {
+  opt = opt || {}; const sh = opt.show || FR.show; if (!it || !it.man2d || !sh.cur) return _fdoM.apply(this, arguments);
+  const r = _fdoM.call(this, g, it, s, ctx, Object.assign({}, opt, { show: Object.assign({}, sh, { cur: false }) }));
+  try { const w = it.w, h = it.h, L = Math.max(1, h / 700), P = k => it.man2d[k] ? [it.man2d[k][0] * w, it.man2d[k][1] * h] : null, man = new Set(it.manKeys || []);
+    g.save(); g.lineCap = 'round'; for (const [a, b] of FRM_BONES) { const p = P(a), q = P(b); if (!p || !q) continue; g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 3.4 * L; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.96)'; g.lineWidth = 1.6 * L; g.stroke(); }
+    for (const k of FRM_KEYS) { const p = P(k); if (!p) continue; g.fillStyle = man.has(k) ? 'rgba(245,166,35,1)' : (SKT() ? skDotCol() : '#fff'); g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 1.1 * L; g.beginPath(); g.arc(p[0], p[1], 3.3 * L, 0, 7); g.fill(); g.stroke(); }
+    const t = '✋ elle düzeltildi', fs = Math.round(11 * Math.max(1.5, h / 360) / 1.5); g.font = `700 ${fs}px "Barlow Condensed", Arial`; const tw = g.measureText(t).width + fs; g.fillStyle = 'rgba(10,13,17,.78)'; roundRect(g, w - tw - 8, h - fs * 2.2, tw, fs * 1.6, 4); g.fill(); g.fillStyle = 'rgba(245,166,35,1)'; g.fillText(t, w - tw - 8 + fs / 2, h - fs * 2.2 + fs * 1.15); g.restore();
+  } catch (e) { console.warn(e); }
+  return r; }; }
+/* araç çubuğuna düğme */
+if (typeof frUI === 'function') { const _fuM = frUI; frUI = function () { _fuM.apply(this, arguments); try { const s = session(), it = frItems(s)[FR.sel], T = document.getElementById('frTools'); if (!it || !T || T.querySelector('[data-frman]')) return;
+  const sp = T.querySelector('.spacer'); const b = `<button class="btn sm ${it.man2d ? 'on' : ''}" data-frman>✋ Noktaları düzelt${it.man2d ? ' · ' + (it.manKeys || []).length : ''}</button>`; if (sp) sp.insertAdjacentHTML('beforebegin', b); else T.insertAdjacentHTML('beforeend', b); } catch (e) { console.warn(e); } }; }
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-frman]')) { e.stopPropagation(); frManOpen(); } }, true);
+
+
 </script>
 </body>
 </html>
