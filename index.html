@@ -13277,7 +13277,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.36';
+const APP_VER = '9.37';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -17157,7 +17157,7 @@ function dualCore(s, iS, iF, ctx, fromAuto) {
   const S = ctx.shootSide, G = S === 'R' ? 'L' : 'R', pr = frPair(s, iS.name, ctx), ph = s.cur.phases.find(p => p.name === iS.name); if (!pr || !ph) { toast('Bu kare bir evreye bağlı değil.'); return null; }
   const Jm = jAug(pr.evA.sk.J), held = pr.evA.ball && pr.evA.ballState === 'held';
   const LAB = Object.assign({}, FRM_LAB, { ball: 'Top (ortası)', ballR: 'Top kenarı (boyu)' }); LAB['wr' + S] = 'Şut eli · bilek'; LAB['fingers' + S] = 'Şut eli · parmak kökü'; LAB['tip' + S] = 'Şut eli · parmak ucu'; LAB['wr' + G] = 'Destek eli · bilek'; LAB['fingers' + G] = 'Destek eli · parmak kökü'; LAB['tip' + G] = 'Destek eli · parmak ucu';
-  const keys = FRM_KEYS.concat(held ? ['ball', 'ballR'] : []);
+  const keys = FRM_KEYS.filter(k => (APP.settings && APP.settings.handDetail) || !/^(fingers|tip)/.test(k)).concat(held ? ['ball', 'ballR'] : []);
   const mk = (it, tag) => { const V = { tag, it, cc: dCamOf(s, it), z: 1, px: 0, py: 0 }; const a = frmAuto(s, it, ctx) || {}; const b = held ? frmBallAuto(s, it, ctx) : null; V.auto = Object.assign({}, a, b ? { ball: b.ball, ballR: b.ballR } : {}); V.pts = Object.assign({}, V.auto, it.man2d || {}, it.ballMan || {}); V.p0 = deep(fromAuto ? V.auto : V.pts); return V; };
   const VS = mk(iS, 'Yandan'), VF = mk(iF, 'Önden'), VV = [VS, VF];
   const moved = (V, k) => V.pts[k] && (!V.p0[k] || Math.hypot(V.pts[k][0] - V.p0[k][0], V.pts[k][1] - V.p0[k][1]) > 0.0015);
@@ -17169,7 +17169,7 @@ function dualUI(s, iS, iF, ctx, D) { const { S, G, pr, ph, Jm, held, LAB, keys, 
   const ov = document.createElement('div'); ov.id = 'ptEd'; ov.style.cssText = 'position:fixed;inset:0;z-index:10050;background:#05070a;display:flex;flex-direction:column;color:#e9e6df;font-family:Barlow,Arial;touch-action:none';
   const port = false;
   ov.innerHTML = `<style>#ptEd button{background:#1b222c;color:#fff;border:1px solid #2c3440;border-radius:10px;padding:5px 11px;font-size:14px;min-height:36px}#ptEd button.pri{background:#f5a623;color:#15171b;border:0;font-weight:700}#ptEd .dch button{font-size:13px;min-height:34px;padding:4px 10px;white-space:nowrap}#ptEd .dch button.on{border-color:#f5a623}#ptEd .dch button.mv{color:#f5a623}#ptEd .dch button.bad{color:#ff6b6b}</style>
-    <div style="display:flex;gap:6px;align-items:center;padding:5px 8px;background:#0b0f14;flex-wrap:wrap"><b style="font-size:15px">✋ ${esc(iS.name)} · yandan + önden</b><span style="flex:1"></span><button data-d="p3">3B</button>
+    <div style="display:flex;gap:6px;align-items:center;padding:5px 8px;background:#0b0f14;flex-wrap:wrap"><b style="font-size:15px">✋ ${esc(iS.name)} · yandan + önden</b><span style="flex:1"></span><button data-d="dial">🕓 El</button><button data-d="det">${APP.settings && APP.settings.handDetail ? '✓ ' : ''}Parmak detayı</button><button data-d="p3">3B</button>
     <button data-d="undo">↶ Geri al</button><button data-d="lock">🔒 Kilitle</button><button data-d="reset">⟲ Otomatiğe dön</button><button data-d="zin">＋</button><button data-d="zout">－</button><button data-d="x">İptal</button><button data-d="ok" class="pri">✓ Kaydet</button></div>
     <div style="flex:1;display:flex;flex-direction:row;gap:4px;padding:4px;min-height:0;position:relative">${VV.map((V, i) => `<div style="position:relative;flex:1;min-height:0;min-width:0;background:#000;border-radius:8px;overflow:hidden"><canvas data-dv="${i}" style="position:absolute;inset:0;width:100%;height:100%"></canvas><canvas data-dl="${i}" width="300" height="300" style="position:absolute;width:150px;height:150px;border-radius:50%;border:2px solid #f5a623;display:none;pointer-events:none;background:#000"></canvas><span style="position:absolute;left:8px;top:6px;background:rgba(10,13,17,.8);padding:2px 8px;border-radius:6px;font-weight:700">${V.tag}</span></div>`).join('')}
     <canvas data-d3 width="360" height="300" style="position:absolute;right:14px;bottom:62px;width:220px;height:auto;background:rgba(13,17,23,.92);border:1px solid #2c3440;border-radius:8px;display:none"></canvas></div>
@@ -17222,6 +17222,8 @@ function dualUI(s, iS, iF, ctx, D) { const { S, G, pr, ph, Jm, held, LAB, keys, 
     else if (a === 'lock') { if (st.sel) { if (st.lock.has(st.sel)) st.lock.delete(st.sel); else st.lock.add(st.sel); } else toast('Önce bir nokta seç.'); }
     else if (a === 'reset') { VV.forEach(V => { V.pts = deep(V.auto); }); st.undo = []; }
     else if (a === 'zin' || a === 'zout') { const V = VV[st.view]; V.z = a === 'zin' ? Math.min(8, V.z * 1.5) : Math.max(1, V.z / 1.5); if (V.z === 1) { V.px = 0; V.py = 0; } }
+    else if (a === 'det') { APP.settings.handDetail = !APP.settings.handDetail; persist(); ov.remove(); dualOpen(s, iS, iF, ctx); return; }
+    else if (a === 'dial') { handDialOpen(ph.name); return; }
     else if (a === 'p3') { c3.style.display = c3.style.display === 'none' ? 'block' : 'none'; }
     else if (a === 'x') { ov.remove(); return; }
     else if (a === 'ok') { ov.remove(); dualSave(s, ph, iS, iF, VS, VF, ctx, Jm, P3, J2, held, moved); return; } draw(); });
@@ -17264,6 +17266,59 @@ if (typeof frUI === 'function') { const _fuA = frUI; frUI = function () { _fuA.a
   const iS = (FR.cache[s.id] || []).find(x => x.name === nm && !x.extra), iF = frontOf(s, nm); if (!((iS && (iS.man2d || iS.ballMan)) || (iF && (iF.man2d || iF.ballMan)))) return;
   const b = `<button class="btn sm pri" data-fixapply>✋ Düzeltmeyi figüre uygula</button>`; const sp = T.querySelector('.spacer'); if (sp) sp.insertAdjacentHTML('beforebegin', b); else T.insertAdjacentHTML('beforeend', b); } catch (e) { console.warn(e); } }; }
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-fixapply]')) { e.stopPropagation(); applyStoredFix(); } }, true);
+
+/* ===== v9.37 Topa bağlı el: saat kadranı (üstten bakış) + kayma kaydırıcısı · "soldan gelen tutuş" deseni · el topun arkasına geliş ölçümü =====
+   Saat: şutçunun arkasından / üstten bakış — 12 pota yönü, 6 topun arkası (şutçuya bakan yüz), 3 topun sağ yanı, 9 sol yanı (sağ elli için; sol elde aynası).
+   Kayma: 0 avuç · 1 parmak kökü · 2 parmak ucu. Kaynak: elle (yeşil) / tahmin (gri). Kadran figürün tutuş kalıbını ayarlar (W · Geçiş · T · T-bırakış). */
+const HCLK_PH = ['Top Tutuş', 'Çöküş (Dip)', 'Yükseliş', 'Tetik Noktası', 'Yuvarlanma Başı', 'Bırakış'];
+const HCLK_LEFT = { 'Top Tutuş': 3.5, 'Çöküş (Dip)': 3.5, 'Yükseliş': 4.5, 'Tetik Noktası': 6, 'Yuvarlanma Başı': 6, 'Bırakış': 6 }, HCLK_STD = { 'Top Tutuş': 4.5, 'Çöküş (Dip)': 4.5, 'Yükseliş': 5, 'Tetik Noktası': 6, 'Yuvarlanma Başı': 6, 'Bırakış': 6 };
+const SLIDE_STD = { 'Top Tutuş': 0, 'Çöküş (Dip)': 0, 'Yükseliş': 0.3, 'Tetik Noktası': 0.6, 'Yuvarlanma Başı': 1.1, 'Bırakış': 2 };
+const clkTxt = v => { const h = Math.floor(v), m = v - h; return (h || 12) + (m >= 0.75 ? '¾' : m >= 0.5 ? '½' : m >= 0.25 ? '¼' : ''); };
+const slideTxt = v => v < 0.5 ? 'avuçta' : v < 1.5 ? 'parmak kökünde' : 'parmak ucunda';
+function leftStart(s, ctx) { try { const pr = frPair(s, 'Top Tutuş', ctx); if (!pr || !pr.evA) return false; const m = measure(pr.evA, ctx); const sg = ctx.shootSide === 'L' ? -1 : 1; return m.ballX != null && m.ballX * sg < -5; } catch (e) { return false; } }
+function hclkOf(s, ph, ctx) { if (ph.hclk && ph.hclk.src === 'elle') return ph.hclk; const L = leftStart(s, ctx) ? HCLK_LEFT : HCLK_STD; return { v: L[ph.name] != null ? L[ph.name] : 6, slide: SLIDE_STD[ph.name] != null ? SLIDE_STD[ph.name] : 0, src: 'tahmin', pat: leftStart(s, ctx) ? 'soldan gelen' : 'standart' }; }
+function clkTpl(v, ph) { return v < 4.6 ? 'W' : v < 5.5 ? 'gecis' : ph.release ? 'Tbirak' : 'T'; }
+function handArrive(s, ctx) { const P = s.cur.phases.filter(p => HCLK_PH.includes(p.name)); const ix = P.findIndex(p => hclkOf(s, p, ctx).v >= 5.5); const ti = P.findIndex(p => p.name === 'Tetik Noktası');
+  if (ix < 0) return { ph: null, lv: 'bad', txt: 'el topun arkasına hiç gelmiyor (top yandan itiliyor)' }; const nm = P[ix].name; const d = ix - ti;
+  return { ph: nm, lv: d > 0 ? 'warn' : d < -1 ? 'warn' : 'ok', txt: d > 0 ? `el topun arkasına geç geliyor (${nm})` : d < -1 ? `el çok erken arkaya dönüyor (${nm})` : `el topun arkasına zamanında geliyor (${nm})` }; }
+function handMeasure(s, ctx) { const p = player(); if (!p) return; const A = handArrive(s, ctx); const P = s.cur.phases.filter(q => HCLK_PH.includes(q.name)); const seq = P.map(q => { const h = hclkOf(s, q, ctx); return clkTxt(h.v) + (h.src === 'elle' ? '' : '?'); }).join(' → ');
+  const sl = P.map(q => { const h = hclkOf(s, q, ctx); return slideTxt(h.slide != null ? h.slide : 0); }); const anyMan = P.some(q => q.hclk && q.hclk.src === 'elle');
+  p.measurements = (p.measurements || []).filter(m => m.handSid !== s.id); p.measurements.push({ id: typeof uid === 'function' ? uid() : 'h' + Date.now(), source: 'koc', handSid: s.id, date: typeof today === 'function' ? today() : '', sections: [{ title: 'Şut · El ve top', rows: [
+    { label: 'Şut elinin topun etrafındaki yeri (saat, evre evre)', val: seq, unit: '', level: 'none', note: (anyMan ? 'koç ayarı' : 'tahmin (desen)') + ' · ? = tahmin · 6 = topun arkası' },
+    { label: 'El topun arkasına geliş', val: A.ph || '—', unit: '', level: anyMan ? A.lv : 'none', note: A.txt + (anyMan ? '' : ' (tahmin; Kare Kare → 🕓 El ile doğrula)') },
+    { label: 'Top elde kayma (Tetik → Bırakış)', val: sl.slice(3).join(' → '), unit: '', level: 'none', note: 'avuç → parmak kökü → parmak ucu' }] }] }); }
+function handDialOpen(name) { const s = session(), ctx = getCtx(); const ph = s.cur.phases.find(p => p.name === name); if (!ph) return; const h0 = hclkOf(s, ph, ctx); const cur = { v: h0.v, slide: h0.slide != null ? h0.slide : 0 }; const S = ctx.shootSide;
+  const iS = (FR.cache[s.id] || []).find(x => x.name === name && !x.extra && x.img), iF = frontOf(s, name);
+  const ov = document.createElement('div'); ov.id = 'hdOv'; ov.style.cssText = 'position:fixed;inset:0;z-index:10060;background:rgba(5,7,10,.94);display:flex;flex-direction:column;color:#e9e6df;font-family:Barlow,Arial';
+  ov.innerHTML = `<div style="display:flex;gap:8px;align-items:center;padding:8px 10px;background:#0b0f14"><b style="font-size:16px">🕓 ${esc(name)} · şut eli topun neresinde?</b><span style="flex:1"></span><span class="hdsrc" style="font-size:13px"></span><button class="btn" data-hd="x">İptal</button><button class="btn pri" data-hd="ok">✓ Kaydet ve figüre uygula</button></div>
+    <div style="flex:1;display:flex;gap:8px;padding:8px;min-height:0">${[iS, iF].filter(Boolean).map(it => `<div style="flex:1;min-width:0;background:#000;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden"><img src="${it.src}" style="max-width:100%;max-height:100%;object-fit:contain"></div>`).join('')}
+    <div style="width:330px;display:flex;flex-direction:column;gap:8px"><canvas class="hdc" width="600" height="600" style="width:300px;height:300px;background:#0d1117;border-radius:12px;touch-action:none;align-self:center"></canvas>
+    <div class="hdt" style="text-align:center;font-weight:700"></div><label style="font-size:13px;color:#9aa6b5">Top elde nerede (kayma)</label><input type="range" class="hds" min="0" max="2" step="0.1" value="${cur.slide}"><div style="display:flex;justify-content:space-between;font-size:12px;color:#9aa6b5"><span>avuç</span><span>parmak kökü</span><span>parmak ucu</span></div>
+    <p class="note" style="font-size:12px">Üstten bakış: yukarısı pota, aşağısı şutçu. Turuncu noktayı topun etrafında sürükle: 6 = el topun arkasında, 3–4 = yanda çapraz. ${h0.pat ? 'Program tahmini: ' + h0.pat + ' desen.' : ''}</p></div></div>`;
+  document.body.appendChild(ov); const cv = ov.querySelector('.hdc'), g = cv.getContext('2d'), sld = ov.querySelector('.hds'); let man = false;
+  const sg = S === 'L' ? -1 : 1; const angOf = v => (v / 12) * Math.PI * 2;   /* 12 yukarı, saat yönü (sol elde ayna) */
+  const draw = () => { const W = 600, R = 150, cx = 300, cy = 290; g.clearRect(0, 0, W, W); g.fillStyle = '#0d1117'; g.fillRect(0, 0, W, W);
+    g.fillStyle = '#9aa6b5'; g.font = '700 22px Barlow, Arial'; g.textAlign = 'center'; g.fillText('POTA ↑', cx, 40); g.fillText('ŞUTÇU', cx, 575);
+    g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3; g.beginPath(); g.ellipse(cx, 520, 170, 40, 0, Math.PI, 0); g.stroke();
+    const gr = g.createRadialGradient(cx - 40, cy - 40, 20, cx, cy, R); gr.addColorStop(0, '#e8823a'); gr.addColorStop(1, '#a24a14'); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.font = '700 26px Barlow, Arial'; for (const hh of [12, 3, 6, 9]) { const a = angOf(hh) * sg; g.fillText(String(hh), cx + Math.sin(a) * (R + 38), cy - Math.cos(a) * (R + 38) + 9); }
+    const a = angOf(cur.v) * sg, hx = cx + Math.sin(a) * (R + 6), hy = cy - Math.cos(a) * (R + 6); g.fillStyle = man ? '#3ccf7a' : '#8b97a6'; g.beginPath(); g.ellipse(hx, hy, 46, 26, a, 0, 7); g.fill(); g.strokeStyle = '#f5a623'; g.lineWidth = 5; g.stroke();
+    g.fillStyle = '#15171b'; g.font = '700 20px Barlow, Arial'; g.fillText('EL', hx, hy + 7);
+    ov.querySelector('.hdt').innerHTML = `Saat ${clkTxt(cur.v)} · ${cur.v >= 5.5 ? 'topun arkasında' : cur.v >= 4.6 ? 'geçişte' : 'yanda / çapraz'} · ${slideTxt(cur.slide)}`;
+    ov.querySelector('.hdsrc').innerHTML = man ? '<b style="color:#3ccf7a">● elle</b>' : '<b style="color:#8b97a6">● tahmin</b>'; };
+  const setFrom = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 600 - 300, y = (e.clientY - r.top) / r.height * 600 - 290; let a = Math.atan2(x * sg, -y); if (a < 0) a += Math.PI * 2; cur.v = Math.round(a / (Math.PI * 2) * 12 * 4) / 4; man = true; draw(); };
+  let dn = false; cv.addEventListener('pointerdown', e => { dn = true; cv.setPointerCapture(e.pointerId); setFrom(e); }); cv.addEventListener('pointermove', e => { if (dn) setFrom(e); }); cv.addEventListener('pointerup', () => { dn = false; });
+  sld.addEventListener('input', () => { cur.slide = +sld.value; man = true; draw(); });
+  ov.addEventListener('click', e => { const b = e.target.closest('[data-hd]'); if (!b) return; if (b.dataset.hd === 'x') { ov.remove(); return; }
+    ov.remove(); phSnap(s, ph, 'el kadranı'); ph.hclk = { v: cur.v, slide: cur.slide, src: 'elle' }; try { if (typeof gripTplApply === 'function' && ph.held !== false) gripTplApply(s.cur, ph, clkTpl(cur.v, ph), ctx); } catch (er) { console.warn('kalıp', er); }
+    if (ph.contact && ph.contact.S) ph.contact.S.where = slideTxt(cur.slide); handMeasure(s, ctx); try { bump(); } catch (er) { } persist(); APP.dirty = true; try { refreshTab(); } catch (er) { } try { frUI(); frDraw(); } catch (er) { } toast(`🕓 ${name}: el saat ${clkTxt(cur.v)}, top ${slideTxt(cur.slide)} · figür kalıbı ${GRIP_TPL[clkTpl(cur.v, ph)].t}.`, 4500); });
+  draw(); }
+/* Kare Kare: 🕓 El düğmesi + evre evre el şeridi */
+if (typeof frUI === 'function') { const _fuH = frUI; frUI = function () { _fuH.apply(this, arguments); try { const s = session(), it = frItems(s)[FR.sel], T = document.getElementById('frTools'); if (!it || !T || T.querySelector('[data-hdial]')) return; const nm = it.extra === 'front' ? it.phaseOf : !it.extra ? it.name : null; if (!nm || !HCLK_PH.includes(nm)) return; const ctx = getCtx();
+  const seq = s.cur.phases.filter(p => HCLK_PH.includes(p.name)).map(p => { const h = hclkOf(s, p, ctx); return `<span style="color:${h.src === 'elle' ? '#3ccf7a' : '#8b97a6'};${p.name === nm ? 'text-decoration:underline' : ''}">${clkTxt(h.v)}</span>`; }).join(' → ');
+  const b = `<button class="btn sm" data-hdial="${esc(nm)}">🕓 El · ${seq}</button>`; const sp = T.querySelector('.spacer'); if (sp) sp.insertAdjacentHTML('beforebegin', b); else T.insertAdjacentHTML('beforeend', b); } catch (e) { console.warn(e); } }; }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-hdial]'); if (b) { e.stopPropagation(); handDialOpen(b.dataset.hdial); } }, true);
+if (typeof importApply === 'function') { const _iaH = importApply; importApply = function () { const r = _iaH.apply(this, arguments); setTimeout(() => { try { const s = session(); if (s) handMeasure(s, getCtx()); } catch (e) { } }, 1500); return r; }; }
 
 
 </script>
