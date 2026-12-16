@@ -11595,8 +11595,9 @@ async function ssMediaImport(ns, M) {
   for (const x of (Array.isArray(M.extra) ? M.extra : []).slice(0, 24)) if (x && typeof x.name === 'string' && du(x.src) && !names.has(x.name)) raw.push({ name: x.name.slice(0, 50), vt: isFinite(+x.vt) ? +x.vt : 0, src: x.src, w: +x.w || 0, h: +x.h || 0, inReport: true, from: 'skillset', post: x.post || undefined, extra: x.kind === 'post' ? 'post' : x.kind === 'knee' ? 'knee' : x.kind === 'grip' ? 'grip' : x.kind === 'head' ? 'head' : 'mark' });
   const items = (await Promise.all(raw.map(it => new Promise(res => { const im = new Image(); im.onload = () => res(Object.assign(it, { img: im, w: it.w || im.naturalWidth, h: it.h || im.naturalHeight })); im.onerror = () => res(null); im.src = it.src; })))).filter(Boolean);
   try { await frPreload(ns); for (let w = 0; FR.loading[ns.id] && w < 200; w++) await new Promise(r => setTimeout(r, 50)); } catch (e) { }   /* başka bir yükleme sürüyorsa bitmesini bekle (yoksa üzerine boş liste yazar) */ const had = (FR.cache[ns.id] || []).filter(x => x.img); const hasN = new Set(had.map(x => x.name));   // koçun kendi kareleri korunur; yalnız eksik evreler eklenir
-  const add = items.filter(x => !hasN.has(x.name));
-  if (add.length) { const all = had.concat(add); FR.cache[ns.id] = all; FR.loading[ns.id] = false; await FDB.put(ns.id, all.map(({ img, ...r }) => r)); nPh = add.length; const st = $('#strip'); if (st) st._key = null;
+  const repl = new Set(items.filter(x => x.extra === 'post' && hasN.has(x.name)).map(x => x.name)); const had2 = repl.size ? had.filter(x => !(repl.has(x.name) && x.extra === 'post')) : had; const hasN2 = new Set(had2.map(x => x.name));
+  const add = items.filter(x => !hasN2.has(x.name));
+  if (add.length) { const all = had2.concat(add); FR.cache[ns.id] = all; FR.loading[ns.id] = false; await FDB.put(ns.id, all.map(({ img, ...r }) => r)); nPh = add.length; const st = $('#strip'); if (st) st._key = null;
     try { if (session() && session().id === ns.id) frAutoCalib(ns); } catch (e) { console.warn('hizalama', e); } }
   const clips = ssmClipsOk(M); if (clips.length) { try { await VDB.put(ns.id + '|ssclip', clips); ns.ssClip = clips.map(c => ({ view: c.view, n: c.frames.length })); nCl = clips.length; SSM.sid = null; } catch (e) { console.warn('klip', e); } }
   if (M.video && typeof M.video === 'object') ns.ssVideo = { name: String(M.video.name || '').slice(0, 80), dur: +M.video.dur || 0, fps: +M.video.fps || 0, w: +M.video.w || 0, h: +M.video.h || 0, factor: +M.video.factor || 1 };
@@ -13276,7 +13277,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.29';
+const APP_VER = '9.30';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
