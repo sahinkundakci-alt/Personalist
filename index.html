@@ -13277,7 +13277,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.34';
+const APP_VER = '9.35';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -16952,6 +16952,8 @@ for (const k of ['fingersR', 'tipR', 'fingersL', 'tipL']) if (!FRM_KEYS.includes
 Object.assign(FRM_LAB, { fingersR: 'Sağ parmak kökü', tipR: 'Sağ parmak ucu', fingersL: 'Sol parmak kökü', tipL: 'Sol parmak ucu' });
 for (const b of [['wrR', 'fingersR'], ['fingersR', 'tipR'], ['wrL', 'fingersL'], ['fingersL', 'tipL']]) if (!FRM_BONES.some(x => x[0] === b[0] && x[1] === b[1])) FRM_BONES.push(b);
 const D2RH = 180 / Math.PI;
+/* modelde fingersX = parmak zincirleri (her parmakta 4 eklem): parmak kökü = parmakların kök eklemlerinin ortası */
+function jAug(J) { const o = Object.assign({}, J); for (const X of ['R', 'L']) { const f = J['fingers' + X]; if (Array.isArray(f) && Array.isArray(f[0]) && Array.isArray(f[0][0])) { const m = f.map(q => q[0]).filter(Boolean); o['fingers' + X] = m.length ? [0, 1, 2].map(i => m.reduce((a, q) => a + q[i], 0) / m.length) : null; } } return o; }
 function ang2(a, b, c) { if (!a || !b || !c) return null; const u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]], d = Math.hypot(...u) * Math.hypot(...v); return d ? Math.acos(clamp((u[0] * v[0] + u[1] * v[1]) / d, -1, 1)) * D2RH : null; }
 function segDist(p, a, b) { const ab = [b[0] - a[0], b[1] - a[1]], L2 = ab[0] ** 2 + ab[1] ** 2 || 1e-9; const t = clamp(((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / L2, 0, 1); return { d: Math.hypot(p[0] - a[0] - ab[0] * t, p[1] - a[1] - ab[1] * t), t }; }
 /* görüntüde (piksel) temas: top merkezi + yarıçap; el: bilek, parmak kökü, parmak ucu */
@@ -16959,8 +16961,8 @@ function handContact(c, r, wr, mc, tp) { if (!c || !r || !wr || !mc) return null
   const dA = A.d - r, dB = B.d - r, best = dA <= dB ? { gap: cm(dA), where: A.t < 0.7 ? 'avuçta' : 'parmak kökünde' } : { gap: cm(dB), where: B.t > 0.45 ? 'parmak ucunda' : 'parmak kökünde' };
   best.touch = best.gap < 1.5; best.gap = Math.max(0, best.gap); return best; }
 /* idealin o evredeki temas durumu (3B) */
-function idealContact(evB, X) { try { if (!evB || !evB.ball || evB.ballState !== 'held') return null; const J = evB.sk.J, b = evB.ball, R = 0.1215; const d3 = (p, a, q) => { const ab = vsub(q, a), t = clamp(vdot(vsub(p, a), ab) / (vdot(ab, ab) || 1e-9), 0, 1); return vdist(p, vadd(a, vsc(ab, t))); };
-  const g = Math.min(d3(b, J['wr' + X], J['fingers' + X]), J['tip' + X] ? d3(b, J['fingers' + X], J['tip' + X]) : 9) - R; return { touch: g < 0.02, gap: Math.max(0, g * 100) }; } catch (e) { return null; } }
+function idealContact(evB, X) { try { if (!evB || !evB.ball || evB.ballState !== 'held') return null; const J = jAug(evB.sk.J), b = evB.ball, R = 0.1215; const d3 = (p, a, q) => { const ab = vsub(q, a), t = clamp(vdot(vsub(p, a), ab) / (vdot(ab, ab) || 1e-9), 0, 1); return vdist(p, vadd(a, vsc(ab, t))); };
+  const g = Math.min(d3(b, J['wr' + X], J['fingers' + X] || J['palm' + X]), J['tip' + X] ? d3(b, J['fingers' + X], J['tip' + X]) : 9) - R; return { touch: g < 0.02, gap: Math.max(0, g * 100) }; } catch (e) { return null; } }
 function frmHandVals(P, w, h, S) { const A = k => P[k] ? [P[k][0] * w, P[k][1] * h] : null; const o = {};
   for (const X of ['R', 'L']) { const t = ang2(A('el' + X), A('wr' + X), A('fingers' + X)); if (t != null) o['wrE' + X] = 180 - t; const f = ang2(A('wr' + X), A('fingers' + X), A('tip' + X)); if (f != null) o['fgF' + X] = 180 - f; } return o; }
 /* ---- evre anlık görüntüsü / geri al ---- */
@@ -16984,7 +16986,7 @@ function frManOpen() {
   const pts = Object.assign({}, auto || {}, it.man2d || {}), aut = Object.assign({}, auto || it.man2d); if (bA) { Object.assign(aut, { ball: bA.ball, ballR: bA.ballR }); Object.assign(pts, it.ballMan || { ball: bA.ball, ballR: bA.ballR }); }
   const hid = it.ballHide ? { ball: true, ballR: true } : {}; if (it.ballHide) { delete pts.ball; delete pts.ballR; } const pts0 = deep(pts);
   /* el çubuklarının fotoğraftaki en büyük boyu (gerçek boy × kamera ölçeği) */
-  const maxLen = {}; try { if (c && pr && pr.evA) { const cam = new Camera(c.cam); cam.setup(c.w, c.h); const J = pr.evA.sk.J, k = it.w / c.w; for (const X of ['R', 'L']) { const z = cam.proj(J['wr' + X])[2]; if (!(z > 0.1)) continue; maxLen['fingers' + X] = ['wr' + X, vdist(J['wr' + X], J['fingers' + X]) * cam.focal / z * k]; if (J['tip' + X]) maxLen['tip' + X] = ['fingers' + X, vdist(J['fingers' + X], J['tip' + X]) * cam.focal / z * k]; } } } catch (e) { }
+  const maxLen = {}; try { if (c && pr && pr.evA) { const cam = new Camera(c.cam); cam.setup(c.w, c.h); const J = jAug(pr.evA.sk.J), k = it.w / c.w; for (const X of ['R', 'L']) { const z = cam.proj(J['wr' + X])[2]; if (!(z > 0.1)) continue; maxLen['fingers' + X] = ['wr' + X, vdist(J['wr' + X], J['fingers' + X]) * cam.focal / z * k]; if (J['tip' + X]) maxLen['tip' + X] = ['fingers' + X, vdist(J['fingers' + X], J['tip' + X]) * cam.focal / z * k]; } } } catch (e) { }
   const iC = { [S]: idealContact(pr && pr.evB, S), [G]: idealContact(pr && pr.evB, G) };
   const W = it.w, H = it.h, px = (P, k) => P[k] ? [P[k][0] * W, P[k][1] * H] : null;
   const contactOf = (P, X) => { const bc = px(P, 'ball'), br = px(P, 'ballR'); if (!bc || !br) return null; return handContact(bc, Math.hypot(br[0] - bc[0], br[1] - bc[1]), px(P, 'wr' + X), px(P, 'fingers' + X), px(P, 'tip' + X)); };
@@ -17094,7 +17096,158 @@ function spinOpen() { const s = session(); if (!s) return; const F = s.cur, ri =
     if (k === 'lvl') { cur.rps = SPW_LV[i][1]; if (cur.rps > 0 && cur.dir === 'none') cur.dir = 'back'; if (!cur.rps) cur.dir = 'none'; }
     if (k === 'axis') cur.tilt = SPW_AX[i][1]; ui(); }); }
 /* el noktaları fotoğraf dışına düşüyorsa (kenara yapışmış) otomatik nokta konmaz */
-if (typeof frmAuto === 'function') { const _fmA = frmAuto; frmAuto = function () { const o = _fmA.apply(this, arguments); if (o) for (const k of ['fingersR', 'tipR', 'fingersL', 'tipL', 'wrR', 'wrL']) { const p = o[k]; if (p && (p[0] <= 0.002 || p[0] >= 0.998 || p[1] <= 0.002 || p[1] >= 0.998)) { delete o[k]; if (/^wr/.test(k)) { delete o['fingers' + k.slice(-1)]; delete o['tip' + k.slice(-1)]; } } } return o; }; }
+if (typeof frmAuto === 'function') { const _fmA = frmAuto; frmAuto = function (s, it, ctx) { const o = _fmA.apply(this, arguments); try { if (o) { const c = frCalibFor(s, it), pr = frPair(s, it.name, ctx); if (c && pr) { const cam = new Camera(c.cam); cam.setup(c.w, c.h); const J = jAug(pr.evA.sk.J); for (const X of ['R', 'L']) { const p = J['fingers' + X]; delete o['fingers' + X]; if (p) { const q = cam.proj(p); if (q[2] > 0.1 && isFinite(q[0])) o['fingers' + X] = [clamp(q[0] / c.w, 0, 1), clamp(q[1] / c.h, 0, 1)]; } } } for (const k in o) if (!o[k] || !isFinite(o[k][0]) || !isFinite(o[k][1])) delete o[k]; } } catch (e) { } if (o) for (const k of ['fingersR', 'tipR', 'fingersL', 'tipL', 'wrR', 'wrL']) { const p = o[k]; if (p && (p[0] <= 0.002 || p[0] >= 0.998 || p[1] <= 0.002 || p[1] >= 0.998)) { delete o[k]; if (/^wr/.test(k)) { delete o['fingers' + k.slice(-1)]; delete o['tip' + k.slice(-1)]; } } } return o; }; }
+
+/* ===== v9.35 Yandan + önden aynı ekranda: her evrenin önden karesi, yan yana nokta düzeltme, iki kameradan gerçek 3B =====
+   · Önden kareler: önden klipten, iki video bırakış anına göre eşlenerek (vt_önden = vt_yandan − bırakış_yandan + bırakış_önden) → "Önden ▸ <evre>"
+     klipteki iskelet noktalarından kendiliğinden hizalanır (gerekirse 📐 Hizala).
+   · Düzeltme ekranı: sol yandan, sağ önden; aynı nokta iki fotoğrafta birlikte seçilir; diğer fotoğrafta noktanın olabileceği yer kesik çizgi (aynı ışın).
+   · Kaydet: iki fotoğraftaki konumdan noktanın gerçek 3B yeri (iki kameranın ışınlarının kesiştiği yer); tek fotoğrafta düzeltilen noktada diğer eksen korunur.
+     Açılar 3B noktalardan ölçülür (eski / yeni farkı figüre eklenir), top 3B taşınır, el–top teması 3B hesaplanır. */
+const FRONT_PFX = 'Önden ▸ ';
+if (typeof frPair === 'function') { const _fpD = frPair; frPair = function (s, name, ctx) { if (typeof name === 'string' && name.startsWith(FRONT_PFX)) name = name.slice(FRONT_PFX.length); return _fpD.call(this, s, name, ctx); }; }
+async function frontPairsBuild(s, quiet) { try { s = s || session(); if (!s) return 0; await frPreload(s); for (let w = 0; FR.loading[s.id] && w < 100; w++) await new Promise(r => setTimeout(r, 60));
+    const cl = await VDB.get(s.id + '|ssclip'); const side = (cl || []).find(c => c.view === 'side'), fr = (cl || []).find(c => c.view === 'front'); if (!side || !fr || !fr.frames || !fr.frames.length) return 0;
+    const rel = c => { const e = (c.ev || []).find(x => /Bırakış/.test(x[0])); return e ? +e[1] : null; }; const rS = rel(side), rF = rel(fr); if (rS == null || rF == null) return 0;
+    const L = FR.cache[s.id] || []; const ctx = getCtx(), S = ctx.shootSide; let n = 0;
+    for (const ph of s.cur.phases) { const nm = FRONT_PFX + ph.name; if (L.some(x => x.name === nm)) continue; const si = L.find(x => x.name === ph.name && !x.extra); if (!si || si.vt == null) continue;
+      const vF = si.vt - rS + rF; let bi = -1, bd = 1e9; fr.tv.forEach((t, i) => { const d = Math.abs(t - vF); if (d < bd) { bd = d; bi = i; } }); if (bi < 0 || bd > 0.09 || typeof fr.frames[bi] !== 'string') continue;
+      const im = new Image(); await new Promise(r => { im.onload = r; im.onerror = r; im.src = fr.frames[bi]; }); if (!im.naturalWidth) continue;
+      const it = { name: nm, vt: fr.tv[bi], src: fr.frames[bi], w: im.naturalWidth, h: im.naturalHeight, inReport: false, from: 'skillset', extra: 'front', phaseOf: ph.name, img: im };
+      /* kendiliğinden hizalama: klipteki iskelet noktaları */
+      try { const sk = fr.sk && fr.sk[bi], K = fr.keys || []; const pr = frPair(s, ph.name, ctx); if (sk && pr) { const kk = k => k === 'shS' ? 'sh' + S : k === 'wrS' ? 'wr' + S : k; const pts = CAL_STEPS.map(([k]) => { const j = K.indexOf(kk(k)); const q = j >= 0 ? sk[j] : null; return q ? [q[0] * it.w, q[1] * it.h] : null; });
+        if (pts.filter(Boolean).length >= CAL_MIN) { const res = frSolveCam(pts, pr.evA, ctx, it.w, it.h); res.pts = pts; res.phase = nm; res.auto = true; it.calib = res; } } } catch (e) { console.warn('önden hizalama', e); }
+      L.push(it); n++; }
+    if (n) { FR.cache[s.id] = L; await FDB.put(s.id, L.map(({ img, ...r }) => r)); if (FR.open) { const st = document.getElementById('strip'); if (st) st._key = null; frUI(); frDraw(); } if (!quiet) toast(`${n} önden kare eklendi (yandan karelerle eşleşti).`); }
+    return n; } catch (e) { console.warn('önden kareler', e); return 0; } }
+const frontOf = (s, name) => (FR.cache[s.id] || []).find(x => x.name === FRONT_PFX + name && x.img);
+/* Kare Kare araç çubuğu: önden karede Hizala + düzelt; evre karesinde "yandan + önden" düzeltme */
+if (typeof frUI === 'function') { const _fuD = frUI; frUI = function () { _fuD.apply(this, arguments); try { const s = session(), it = frItems(s)[FR.sel], T = document.getElementById('frTools'); if (!it || !T) return;
+  if (!s._frontTried) { s._frontTried = true; frontPairsBuild(s, true).then(n => { if (n) toast(`Her evrenin önden karesi eklendi (${n}): ✋ Noktaları düzelt artık yandan + önden birlikte açılır.`, 5000); }); }
+  const sp = T.querySelector('.spacer'); const ins = h => { if (sp) sp.insertAdjacentHTML('beforebegin', h); else T.insertAdjacentHTML('beforeend', h); };
+  if (it.extra === 'front') { if (!T.querySelector('[data-fa="calib"]')) ins(`<button class="btn sm" data-fa="calib">📐 Hizala</button>`); if (!T.querySelector('[data-frman]')) ins(`<button class="btn sm" data-frman>✋ Yandan + önden düzelt</button>`); }
+  else if (!it.extra) { const b = T.querySelector('[data-frman]'); if (b && frontOf(s, it.name)) b.textContent = '✋ Noktaları düzelt · yandan + önden'; } } catch (e) { console.warn(e); } }; }
+if (typeof frHizala === 'function') { const _fhD = frHizala; frHizala = function () { const s = session(), it = frItems(s)[FR.sel]; if (it && it.extra === 'front') { const ex = it.extra; it.extra = null; try { return _fhD.apply(this, arguments); } finally { it.extra = ex; } } return _fhD.apply(this, arguments); }; }
+{ const _frmD = frManOpen; frManOpen = function () { const s = session(), it = frItems(s)[FR.sel]; if (!it) return _frmD.apply(this, arguments); const nm = it.extra === 'front' ? it.phaseOf : !it.extra ? it.name : null; if (!nm) return _frmD.apply(this, arguments);
+  const iS = (FR.cache[s.id] || []).find(x => x.name === nm && !x.extra && x.img), iF = frontOf(s, nm); const ctx = getCtx();
+  if (iS && iF && frCalibFor(s, iS) && frCalibFor(s, iF)) return dualOpen(s, iS, iF, ctx);
+  if (iF && !frCalibFor(s, iF)) toast('Önden kare hizalı değil: önce önden karede 📐 Hizala. Şimdilik yalnız yandan düzeltme açılıyor (sağ-sol konum korunur).', 5000);
+  if (it.extra === 'front') { toast('Önce bu önden karede 📐 Hizala.'); return; } return _frmD.apply(this, arguments); }; }
+
+/* ---- 3B yardımcılar ---- */
+function dCamOf(s, it) { const c = frCalibFor(s, it); if (!c) return null; const cam = new Camera(c.cam); cam.setup(c.w, c.h); return { cam, c }; }
+function dRayOf(V, p) { const { cam, c } = V.cc; const x = p[0] * c.w, y = p[1] * c.h; return { o: cam.pos, d: vadd(vadd(vsc(cam.r, (x - cam.cx) / cam.focal), vsc(cam.u, (cam.cy - y) / cam.focal)), cam.f) }; }
+function dProjN(V, P) { const { cam, c } = V.cc; const q = cam.proj(P); return q[2] > 0.05 ? [q[0] / c.w, q[1] / c.h, q[2]] : null; }
+function dTriang(A, B) { const w0 = vsub(A.o, B.o), a = vdot(A.d, A.d), b = vdot(A.d, B.d), c = vdot(B.d, B.d), d = vdot(A.d, w0), e = vdot(B.d, w0), den = a * c - b * b; if (Math.abs(den) < 1e-9) return null;
+  const t = (b * e - c * d) / den, u = (a * e - b * d) / den; const p = vadd(A.o, vsc(A.d, t)), q = vadd(B.o, vsc(B.d, u)); return { P: vsc(vadd(p, q), 0.5), err: vdist(p, q) }; }
+function dAtDepth(V, p, P0) { const R = dRayOf(V, p), z = vdot(vsub(P0, R.o), V.cc.cam.f); return vadd(R.o, vsc(R.d, z)); }
+function dAng3(a, b, c) { if (!a || !b || !c) return null; const u = vsub(a, b), v = vsub(c, b), d = vlen(u) * vlen(v); return d ? Math.acos(clamp(vdot(u, v) / d, -1, 1)) * 180 / Math.PI : null; }
+function dM3(J) { const o = {}, up = [0, 1, 0]; const rt = (() => { const r = vsub(J.hipR, J.hipL); const l = vlen(r) || 1; return vsc(r, 1 / l); })(), fw = vcross(rt, up);
+  for (const X of ['R', 'L']) { const sd = X === 'R' ? rt : vsc(rt, -1); const k = dAng3(J['hip' + X], J['kn' + X], J['an' + X]); if (k != null) o['kn' + X] = 180 - k; const h = dAng3(J['sh' + X], J['hip' + X], J['kn' + X]); if (h != null) o['hpF' + X] = 180 - h;
+    const e = dAng3(J['sh' + X], J['el' + X], J['wr' + X]); if (e != null) o['elb' + X] = 180 - e; const ua = vsub(J['el' + X], J['sh' + X]); o['shE' + X] = dAng3(vadd(J['sh' + X], ua), J['sh' + X], vadd(J['sh' + X], vsc(up, -1)));
+    const hz = [ua[0], 0, ua[2]]; if (vlen(hz) > 0.02) o['shP' + X] = Math.atan2(vdot(hz, sd), vdot(hz, fw)) * 180 / Math.PI;
+    if (J['fingers' + X]) { const w = dAng3(J['el' + X], J['wr' + X], J['fingers' + X]); if (w != null) o['wrE' + X] = 180 - w; if (J['tip' + X]) { const f = dAng3(J['wr' + X], J['fingers' + X], J['tip' + X]); if (f != null) o['fgF' + X] = 180 - f; } } }
+  const t = vsub(J.neck, J.pelvis); o.trunkFlex = Math.atan2(vdot(t, fw), vdot(t, up)) * 180 / Math.PI; return o; }
+function dContact3(J, B, X) { if (!B) return null; const d3 = (p, a, q) => { const ab = vsub(q, a), t = clamp(vdot(vsub(p, a), ab) / (vdot(ab, ab) || 1e-9), 0, 1); return { d: vdist(p, vadd(a, vsc(ab, t))), t }; }; const R = 0.1215;
+  const A = d3(B, J['wr' + X], J['fingers' + X]), C = J['tip' + X] ? d3(B, J['fingers' + X], J['tip' + X]) : { d: 9, t: 0 }; const g = Math.min(A.d, C.d) - R; const where = A.d <= C.d ? (A.t < 0.7 ? 'avuçta' : 'parmak kökünde') : (C.t > 0.45 ? 'parmak ucunda' : 'parmak kökünde'); return { touch: g < 0.015, gap: Math.round(Math.max(0, g) * 1000) / 10, where }; }
+
+/* ---- yan yana düzeltme ekranı ---- */
+function dualOpen(s, iS, iF, ctx) {
+  const S = ctx.shootSide, G = S === 'R' ? 'L' : 'R', pr = frPair(s, iS.name, ctx), ph = s.cur.phases.find(p => p.name === iS.name); if (!pr || !ph) { toast('Bu kare bir evreye bağlı değil.'); return; }
+  const Jm = jAug(pr.evA.sk.J), held = pr.evA.ball && pr.evA.ballState === 'held';
+  const LAB = Object.assign({}, FRM_LAB, { ball: 'Top (ortası)', ballR: 'Top kenarı (boyu)' }); LAB['wr' + S] = 'Şut eli · bilek'; LAB['fingers' + S] = 'Şut eli · parmak kökü'; LAB['tip' + S] = 'Şut eli · parmak ucu'; LAB['wr' + G] = 'Destek eli · bilek'; LAB['fingers' + G] = 'Destek eli · parmak kökü'; LAB['tip' + G] = 'Destek eli · parmak ucu';
+  const keys = FRM_KEYS.concat(held ? ['ball', 'ballR'] : []);
+  const mk = (it, tag) => { const V = { tag, it, cc: dCamOf(s, it), z: 1, px: 0, py: 0 }; const a = frmAuto(s, it, ctx) || {}; const b = held ? frmBallAuto(s, it, ctx) : null; V.auto = Object.assign({}, a, b ? { ball: b.ball, ballR: b.ballR } : {}); V.pts = Object.assign({}, V.auto, it.man2d || {}, it.ballMan || {}); V.p0 = deep(V.pts); return V; };
+  const VS = mk(iS, 'Yandan'), VF = mk(iF, 'Önden'), VV = [VS, VF]; const st = { sel: null, lock: new Set(), undo: [], drag: null, hold: null, act: null, loupe: null, view: 0 };
+  const ov = document.createElement('div'); ov.id = 'ptEd'; ov.style.cssText = 'position:fixed;inset:0;z-index:10050;background:#05070a;display:flex;flex-direction:column;color:#e9e6df;font-family:Barlow,Arial;touch-action:none';
+  const port = innerHeight > innerWidth * 1.1;
+  ov.innerHTML = `<style>#ptEd button{background:#1b222c;color:#fff;border:1px solid #2c3440;border-radius:10px;padding:7px 12px;font-size:15px;min-height:42px}#ptEd button.pri{background:#f5a623;color:#15171b;border:0;font-weight:700}#ptEd .dch button{font-size:13px;min-height:34px;padding:4px 10px;white-space:nowrap}#ptEd .dch button.on{border-color:#f5a623}#ptEd .dch button.mv{color:#f5a623}#ptEd .dch button.bad{color:#ff6b6b}</style>
+    <div style="display:flex;gap:8px;align-items:center;padding:8px 10px;background:#0b0f14;flex-wrap:wrap"><b style="font-size:16px">✋ ${esc(iS.name)} · yandan + önden</b><span style="color:#9aa6b5;font-size:13px;flex:1;min-width:200px">Noktaya dokun (iki fotoğrafta birlikte seçilir), basılı tutup sürükle. Diğer fotoğraftaki kesik çizgi noktanın olabileceği yerdir. Kaydedince 3B hesaplanır.</span>
+    <button data-d="undo">↶ Geri al</button><button data-d="lock">🔒 Kilitle</button><button data-d="reset">⟲ Otomatiğe dön</button><button data-d="zin">＋</button><button data-d="zout">－</button><button data-d="x">İptal</button><button data-d="ok" class="pri">✓ Kaydet</button></div>
+    <div style="flex:1;display:flex;flex-direction:${port ? 'column' : 'row'};gap:6px;padding:6px;min-height:0">${VV.map((V, i) => `<div style="position:relative;flex:1;min-height:0;min-width:0;background:#000;border-radius:8px;overflow:hidden"><canvas data-dv="${i}" style="position:absolute;inset:0;width:100%;height:100%"></canvas><canvas data-dl="${i}" width="300" height="300" style="position:absolute;width:150px;height:150px;border-radius:50%;border:2px solid #f5a623;display:none;pointer-events:none;background:#000"></canvas><span style="position:absolute;left:8px;top:6px;background:rgba(10,13,17,.8);padding:2px 8px;border-radius:6px;font-weight:700">${V.tag}</span></div>`).join('')}
+    <canvas data-d3 width="360" height="300" style="width:${port ? '100%' : '180px'};height:${port ? '120px' : 'auto'};align-self:${port ? 'stretch' : 'center'};background:#0d1117;border-radius:8px"></canvas></div>
+    <div class="dch" style="display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#0b0f14"></div>`;
+  document.body.appendChild(ov);
+  const cvs = VV.map((V, i) => ov.querySelector(`[data-dv="${i}"]`)), lps = VV.map((V, i) => ov.querySelector(`[data-dl="${i}"]`)), c3 = ov.querySelector('[data-d3]'), chips = ov.querySelector('.dch');
+  VV.forEach(V => { V.im = V.it.img; V.W = V.it.w; V.H = V.it.h; });
+  const fit = i => { const V = VV[i], r = cvs[i].getBoundingClientRect(), f = Math.min(r.width / V.W, r.height / V.H) * V.z; return { f, ox: (r.width - V.W * f) / 2 + V.px, oy: (r.height - V.H * f) / 2 + V.py, r }; };
+  const scr = (i, p) => { const F = fit(i); return [F.ox + p[0] * VV[i].W * F.f, F.oy + p[1] * VV[i].H * F.f]; };
+  const moved = (V, k) => V.pts[k] && (!V.p0[k] || Math.hypot(V.pts[k][0] - V.p0[k][0], V.pts[k][1] - V.p0[k][1]) > 0.0015);
+  /* 3B: her nokta için iki fotoğraftan (varsa) kesişim; tek fotoğrafta oynatıldıysa diğer eksen korunur */
+  const P3 = k => { const a = VS.pts[k], b = VF.pts[k], m0 = moved(VS, k), m1 = moved(VF, k); const base = k === 'ball' ? pr.evA.ball : Jm[k]; if (!base) return null;
+    if (!m0 && !m1) return { P: base, err: 0 }; if (a && b) { const T = dTriang(dRayOf(VS, a), dRayOf(VF, b)); if (T) return T; } return { P: m0 ? dAtDepth(VS, a, base) : dAtDepth(VF, b, base), err: 0, one: true }; };
+  const J2 = () => { const J = Object.assign({}, Jm); for (const k of FRM_KEYS) { if (!Jm[k]) continue; const r = P3(k); if (r) J[k] = r.P; } return J; };
+  const valOf = k => { const J = J2(), M = dM3(J); if (/^kn/.test(k)) return `diz ${Math.round(M[k])}° (3B)`; if (/^el/.test(k)) return `dirsek ${Math.round(M['elb' + k.slice(-1)])}° (3B)`; if (/^wr/.test(k)) return M['wrE' + k.slice(-1)] != null ? `bilek yatışı ${Math.round(M['wrE' + k.slice(-1)])}°` : '';
+    if (/^fingers/.test(k)) return M['fgF' + k.slice(-1)] != null ? `parmak bükülme ${Math.round(M['fgF' + k.slice(-1)])}°` : ''; if (/^sh/.test(k)) return `omuz ${Math.round(M['shE' + k.slice(-1)])}° · açılım ${Math.round(M['shP' + k.slice(-1)] || 0)}°`;
+    if (/^tip|^ball/.test(k) && held) { const B = (P3('ball') || {}).P, X = /^tip/.test(k) ? k.slice(-1) : S, cc = dContact3(J, B, X); return cc ? (cc.touch ? `temas ✓ · ${cc.where}` : `ayrıldı ${cc.gap} cm`) : ''; } const r = P3(k); return r && r.err > 0.06 ? `⚠ iki fotoğraf uyuşmuyor (${Math.round(r.err * 100)} cm)` : ''; };
+  function draw() { const J = J2(), B = held ? (P3('ball') || {}).P : null;
+    VV.forEach((V, i) => { const cv = cvs[i], dpr = Math.min(2, devicePixelRatio || 1), r = cv.getBoundingClientRect(); if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); } const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, r.width, r.height);
+      const F = fit(i); if (V.im && V.im.naturalWidth) g.drawImage(V.im, F.ox, F.oy, V.W * F.f, V.H * F.f); const P = k => V.pts[k] ? scr(i, V.pts[k]) : null; g.lineCap = 'round';
+      for (const [a, b] of FRM_BONES) { const p = P(a), q = P(b); if (!p || !q) continue; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 3; g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.3; g.stroke(); }
+      const pc = P('ball'), pr2 = P('ballR'); if (pc && pr2) { g.strokeStyle = 'rgba(245,166,35,.95)'; g.lineWidth = 1.6; g.beginPath(); g.arc(pc[0], pc[1], Math.hypot(pr2[0] - pc[0], pr2[1] - pc[1]), 0, 7); g.stroke(); }
+      /* diğer fotoğraftaki noktanın ışını (kesik çizgi) */
+      const o = VV[1 - i]; if (st.sel && o.pts[st.sel] && moved(o, st.sel) || (st.sel && o.pts[st.sel] && st.drag && st.drag.v === 1 - i)) { const R = dRayOf(o, o.pts[st.sel]); const pts = []; for (let t = 0.5; t <= 9; t += 0.25) { const q = dProjN(V, vadd(R.o, vsc(R.d, t))); if (q) pts.push(scr(i, q)); } if (pts.length > 1) { g.setLineDash([6, 5]); g.strokeStyle = 'rgba(255,210,122,.9)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(...pts[0]); for (const q of pts) g.lineTo(...q); g.stroke(); g.setLineDash([]); } }
+      /* el çubukları rengi: 3B temas */
+      if (held && B) for (const X of [S, G]) { const cc = dContact3(J, B, X), w = P('wr' + X), m = P('fingers' + X), t = P('tip' + X); if (!cc || !w || !m) continue; g.strokeStyle = cc.touch ? '#3ccf7a' : '#ffd43b'; g.lineWidth = 3; g.beginPath(); g.moveTo(...w); g.lineTo(...m); if (t) g.lineTo(...t); g.stroke();
+        if (i === 0 || X === G) { const tp = t || m; g.font = '700 12px Barlow, Arial'; const s1 = `${X === S ? 'Şut eli' : 'Destek eli'} · ${cc.touch ? 'temas · ' + cc.where : 'ayrıldı ' + cc.gap + ' cm'}`; const tw = g.measureText(s1).width + 10; const x = clamp(tp[0] + (X === S ? 12 : -tw - 12), 2, r.width - tw - 2), y = clamp(tp[1] - 26, 2, r.height - 20); g.fillStyle = 'rgba(10,13,17,.85)'; g.fillRect(x, y, tw, 18); g.fillStyle = cc.touch ? '#3ccf7a' : '#ffd43b'; g.fillText(s1, x + 5, y + 13); } }
+      g.font = '700 11px Barlow, Arial'; for (const k of keys) { const p = P(k); if (!p) continue; const sel = st.sel === k, mv = moved(V, k); g.fillStyle = st.lock.has(k) ? '#7a828c' : mv ? '#f5a623' : '#fff'; g.strokeStyle = '#000'; g.lineWidth = 1.2; g.beginPath(); g.arc(p[0], p[1], sel ? 7 : 4.2, 0, 7); g.fill(); g.stroke();
+        if (sel) { g.strokeStyle = (st.blink >> 2) % 2 ? '#ffd27a' : '#f5a623'; g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], 12, 0, 7); g.stroke(); const t = LAB[k] || k, tw = g.measureText(t).width + 8; g.fillStyle = 'rgba(10,13,17,.8)'; g.fillRect(p[0] + 10, p[1] - 18, tw, 15); g.fillStyle = '#f5a623'; g.fillText(t, p[0] + 14, p[1] - 7); } }
+      const lp = lps[i]; if (st.loupe && st.drag && st.drag.v === i && V.pts[st.loupe]) { const p = V.pts[st.loupe], sp = scr(i, p), lg = lp.getContext('2d'), src = 150 / 3.2 / 2 / (F.f || 1); lp.style.display = 'block'; lp.style.left = (sp[0] > F.r.width * 0.5 ? 10 : F.r.width - 160) + 'px'; lp.style.top = '30px'; lg.setTransform(2, 0, 0, 2, 0, 0); lg.fillStyle = '#000'; lg.fillRect(0, 0, 150, 150); if (V.im) lg.drawImage(V.im, p[0] * V.W - src, p[1] * V.H - src, src * 2, src * 2, 0, 0, 150, 150);
+        lg.strokeStyle = '#f5a623'; lg.lineWidth = 1.2; lg.beginPath(); lg.moveTo(75, 58); lg.lineTo(75, 92); lg.moveTo(58, 75); lg.lineTo(92, 75); lg.stroke(); lg.fillStyle = 'rgba(10,13,17,.85)'; lg.fillRect(0, 0, 150, 22); lg.fillRect(0, 128, 150, 22); lg.textAlign = 'center'; lg.font = '700 11px Barlow, Arial'; lg.fillStyle = '#ffd27a'; lg.fillText(String(LAB[st.loupe] || st.loupe).toLocaleUpperCase('tr').slice(0, 26), 75, 15); lg.fillStyle = '#fff'; lg.fillText(String(valOf(st.loupe)).slice(0, 30), 75, 143); lg.textAlign = 'left'; } else lp.style.display = 'none'; });
+    /* 3B önizleme: önden (x–y) ve yandan (z–y); beyaz yeni, gri model */
+    const g = c3.getContext('2d'), w = c3.width, h = c3.height; g.fillStyle = '#0d1117'; g.fillRect(0, 0, w, h); const ys = FRM_KEYS.map(k => Jm[k]).filter(p => Array.isArray(p) && isFinite(p[1])).map(p => p[1]); const y0 = Math.min(...ys), y1 = Math.max(...ys, B ? B[1] : 0), k = (h - 30) / ((y1 - y0) || 1), cx = Jm.pelvis;
+    const pj = (p, side) => [(side ? w * 0.75 + (p[2] - cx[2]) * k : w * 0.25 + (p[0] - cx[0]) * k), h - 12 - (p[1] - y0) * k];
+    for (const side of [0, 1]) { for (const [JJ, col] of [[Jm, 'rgba(140,150,160,.5)'], [J, 'rgba(255,255,255,.95)']]) { g.strokeStyle = col; g.lineWidth = 1.6; for (const [a, b] of FRM_BONES) { if (!JJ[a] || !JJ[b]) continue; g.beginPath(); g.moveTo(...pj(JJ[a], side)); g.lineTo(...pj(JJ[b], side)); g.stroke(); } }
+      if (B) { const q = pj(B, side); g.strokeStyle = '#f5a623'; g.beginPath(); g.arc(q[0], q[1], 0.1215 * k, 0, 7); g.stroke(); } g.fillStyle = '#9aa6b5'; g.font = '11px Barlow, Arial'; g.fillText(side ? 'yandan (3B)' : 'önden (3B)', side ? w * 0.55 : 8, 14); }
+    chips.innerHTML = keys.filter(k => VS.pts[k] || VF.pts[k]).map(k => { const r = (moved(VS, k) || moved(VF, k)) ? P3(k) : null; return `<button data-dk="${k}" class="${st.sel === k ? 'on' : ''} ${moved(VS, k) || moved(VF, k) ? 'mv' : ''} ${r && r.err > 0.06 ? 'bad' : ''}">${st.lock.has(k) ? '🔒 ' : ''}${esc(LAB[k] || k)}${moved(VS, k) ? ' ·Y' : ''}${moved(VF, k) ? ' ·Ö' : ''}</button>`; }).join(''); }
+  const blinkT = setInterval(() => { if (!document.getElementById('ptEd')) { clearInterval(blinkT); return; } st.blink = (st.blink || 0) + 1; if (st.sel && !st.drag) draw(); }, 160);
+  const near = (i, x, y) => { let best = null, bd = 26; for (const k of keys) { const p = VV[i].pts[k]; if (!p) continue; const q = scr(i, p), d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; best = k; } } return best; };
+  cvs.forEach((cv, i) => { const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); st.view = i; const k = near(i, x, y);
+      if (k && st.lock.has(k)) { st.sel = k; draw(); toast('🔒 ' + (LAB[k] || k) + ' kilitli.'); return; }
+      const start = () => { st.drag = { v: i, k, x, y, p0: VV[i].pts[k].slice() }; const rk = k === 'ball' && VV[i].pts.ballR ? VV[i].pts.ballR.slice() : null; st.drag.r0 = rk; st.loupe = k; draw(); };
+      if (k && st.sel === k) start(); else if (k) { st.sel = k; draw(); st.hold = { x, y, t: setTimeout(() => { if (st.hold) { st.hold = null; start(); } }, 300) }; }
+      else if (st.sel && !VV[i].pts[st.sel]) { const F = fit(i); const p = [(x - F.ox) / (F.f * VV[i].W), (y - F.oy) / (F.f * VV[i].H)]; st.undo.push({ v: i, k: st.sel, p: null }); VV[i].pts[st.sel] = p; draw(); }
+      else st.pan = { x, y, px: VV[i].px, py: VV[i].py }; });
+    cv.addEventListener('pointermove', e => { const [x, y] = pos(e); if (st.hold) { if (Math.hypot(x - st.hold.x, y - st.hold.y) > 10) { clearTimeout(st.hold.t); st.hold = null; } return; }
+      if (st.drag && st.drag.v === i) { const F = fit(i), d = st.drag, V = VV[i]; V.pts[d.k] = [clamp(d.p0[0] + (x - d.x) / (F.f * V.W), 0, 1), clamp(d.p0[1] + (y - d.y) / (F.f * V.H), 0, 1)]; if (d.r0) V.pts.ballR = [d.r0[0] + V.pts[d.k][0] - d.p0[0], d.r0[1] + V.pts[d.k][1] - d.p0[1]]; d.mv = true; draw(); return; }
+      if (st.pan) { VV[i].px = st.pan.px + x - st.pan.x; VV[i].py = st.pan.py + y - st.pan.y; draw(); } });
+    const up = () => { if (st.hold) { clearTimeout(st.hold.t); st.hold = null; } if (st.drag && st.drag.mv) { st.undo.push({ v: st.drag.v, k: st.drag.k, p: st.drag.p0, r: st.drag.r0 }); } st.drag = null; st.loupe = null; st.pan = null; draw(); };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); });
+  ov.addEventListener('click', e => { const b = e.target.closest('[data-d],[data-dk]'); if (!b) return; if (b.dataset.dk) { st.sel = b.dataset.dk; draw(); return; } const a = b.dataset.d;
+    if (a === 'undo') { const u = st.undo.pop(); if (u) { const V = VV[u.v]; if (u.p) V.pts[u.k] = u.p; else delete V.pts[u.k]; if (u.r) V.pts.ballR = u.r; st.sel = u.k; } }
+    else if (a === 'lock') { if (st.sel) { if (st.lock.has(st.sel)) st.lock.delete(st.sel); else st.lock.add(st.sel); } else toast('Önce bir nokta seç.'); }
+    else if (a === 'reset') { VV.forEach(V => { V.pts = deep(V.auto); }); st.undo = []; }
+    else if (a === 'zin' || a === 'zout') { const V = VV[st.view]; V.z = a === 'zin' ? Math.min(8, V.z * 1.5) : Math.max(1, V.z / 1.5); if (V.z === 1) { V.px = 0; V.py = 0; } }
+    else if (a === 'x') { ov.remove(); return; }
+    else if (a === 'ok') { ov.remove(); dualSave(s, ph, iS, iF, VS, VF, ctx, Jm, P3, J2, held, moved); return; } draw(); });
+  window.addEventListener('resize', draw, { once: true }); setTimeout(draw, 40);
+}
+function dualSave(s, ph, iS, iF, VS, VF, ctx, Jm, P3, J2, held, moved) {
+  const S = ctx.shootSide, G = S === 'R' ? 'L' : 'R'; const mvK = [...new Set(Object.keys(VS.pts).filter(k => moved(VS, k)).concat(Object.keys(VF.pts).filter(k => moved(VF, k))))]; if (!mvK.length) { toast('Değişiklik yok.'); return; }
+  /* fotoğraflara kaydet */
+  for (const [V, it] of [[VS, iS], [VF, iF]]) { const body = {}; for (const k of FRM_KEYS) if (V.pts[k]) body[k] = V.pts[k]; const mk = Object.keys(body).filter(k => moved(V, k)); if (mk.length || it.man2d) { it.man2d = body; it.manKeys = [...new Set([...(it.manKeys || []), ...mk])]; } if (V.pts.ball && (moved(V, 'ball') || moved(V, 'ballR'))) it.ballMan = { ball: V.pts.ball, ballR: V.pts.ballR }; }
+  frSave(); const J = J2(), M0 = dM3(Jm), M1 = dM3(J); const ballMv = held && (mvK.includes('ball') || mvK.includes('ballR')); const Bn = ballMv ? P3('ball') : null;
+  const touch = new Set(); for (const k of mvK) { const X = k.slice(-1); if (/^(kn|an|ballF|hip)/.test(k)) { touch.add('kn' + X); touch.add('hpF' + X); } if (/^(sh|hip|pelvis|neck)/.test(k)) { touch.add('trunkFlex'); touch.add('hpF' + S); } if (/^(sh|el|wr)/.test(k)) { if (!(ballMv && X === S)) { touch.add('elb' + X); touch.add('shE' + X); touch.add('shP' + X); } touch.add('wrE' + X); } if (/^(fingers|tip)/.test(k)) { touch.add('wrE' + X); touch.add('fgF' + X); } }
+  const a = {}; for (const k of touch) { if (M0[k] == null || M1[k] == null) continue; const d = M1[k] - M0[k]; if (Math.abs(d) < 1) continue; const cur = ph.pose[k]; if (cur == null) continue; a[k] = Math.round((cur + d) * 10) / 10; }
+  const LBL = { ['kn' + S]: 'Diz (şut tarafı)', ['kn' + G]: 'Diz (diğer)', ['hpF' + S]: 'Kalça bükülme', ['hpF' + G]: 'Kalça (diğer)', trunkFlex: 'Gövde öne eğim', ['elb' + S]: 'Dirsek (şut kolu)', ['elb' + G]: 'Dirsek (destek kolu)', ['shE' + S]: 'Omuz yükselme (şut)', ['shE' + G]: 'Omuz yükselme (destek)', ['shP' + S]: 'Kol yana açılım (şut)', ['shP' + G]: 'Kol yana açılım (destek)', ['wrE' + S]: 'Bilek yatışı (şut eli)', ['wrE' + G]: 'Bilek (destek eli)', ['fgF' + S]: 'Parmak bükülme (şut eli)', ['fgF' + G]: 'Parmak (destek eli)' };
+  const LIM = Object.assign({}, ANG_LIM, { shP: [-70, 160] }); const errs = mvK.map(k => P3(k)).filter(r => r && r.err > 0.06).length;
+  const rows = Object.keys(a).filter(k => LBL[k]).map(k => { const cur = ph.pose[k], lim = LIM[k.replace(/[RL]$/, '')] || [-999, 999], bad = a[k] < lim[0] || a[k] > lim[1], big = Math.abs(a[k] - cur) > 25;
+    return `<tr style="${bad || big ? 'color:#ff6b6b' : ''}"><td>${LBL[k]}</td><td class="mono">${fmt(cur, 0)}°</td><td class="mono"><b>${fmt(a[k], 0)}°</b>${bad ? ' ⚠ olamaz' : big ? ' ⚠ çok büyük' : ''}</td><td><input type="checkbox" data-dk3="${k}" ${!bad && !big ? 'checked' : ''}></td></tr>`; });
+  let ballRow = ''; let nw = null; if (Bn) { const m = measure(frPair(s, ph.name, ctx).evA, ctx); nw = [0, 1, 2].map(i => (Bn.P[i] - m.eye[i]) * 100); ballRow = `<tr><td>Top–Göz X / Y / Z</td><td class="mono">${fmt(m.ballX, 0)} / ${fmt(m.ballY, 0)} / ${fmt(m.ballZ, 0)}</td><td class="mono"><b>${nw.map(v => fmt(v, 0)).join(' / ')}</b> cm</td><td><input type="checkbox" data-dball checked></td></tr>`; }
+  const cS = held ? dContact3(J, Bn ? Bn.P : pr0Ball(s, ph, ctx), S) : null, cG = held ? dContact3(J, Bn ? Bn.P : pr0Ball(s, ph, ctx), G) : null;
+  if (!rows.length && !ballRow) { saveContact(); toast('Noktalar iki fotoğrafa kaydedildi (figüre etkisi yok).'); frUI(); frDraw(); return; }
+  openModal('Yandan + önden: 3B sonuç', `<p class="note">${esc(ph.name)} · iki fotoğraftan hesaplanan 3B konum. ${Bn ? 'Top taşınırsa şut kolu topa göre çözülür (omuz/dirsek ayrıca sorulmaz). ' : ''}İşaretliler figüre yazılır; ↶ ile geri alınır.</p>${errs ? `<p class="note" style="color:#ffd43b">⚠ ${errs} noktada iki fotoğraf uyuşmuyor (6 cm'den fazla): o noktaları kontrol et.</p>` : ''}
+    ${cS ? `<p class="note">Temas (3B): şut eli <b style="color:${cS.touch ? '#3ccf7a' : '#ffd43b'}">${cS.touch ? 'değiyor · ' + cS.where : 'ayrık ' + cS.gap + ' cm'}</b>${cG ? ` · destek eli <b style="color:${cG.touch ? '#3ccf7a' : '#ffd43b'}">${cG.touch ? 'değiyor' : 'ayrık ' + cG.gap + ' cm'}</b>` : ''}</p>` : ''}
+    <table class="tbl"><tr><th></th><th>Şu an</th><th>Yeni</th><th></th></tr>${ballRow}${rows.join('')}</table>`, `<button class="btn" data-d3x>Sadece çizimde kalsın</button><button class="btn pri" data-d3ok>Figüre uygula</button>`);
+  function saveContact() { if (held && (cS || cG)) { ph.contact = { S: cS, G: cG, src: '3B' }; persist(); } }
+  const Md = document.getElementById('modal'); const h = e => { if (e.target.closest('[data-d3x]')) { closeModal(); Md.removeEventListener('click', h); saveContact(); frUI(); frDraw(); toast('Noktalar iki fotoğrafa kaydedildi.'); }
+    else if (e.target.closest('[data-d3ok]')) { const ks = [...Md.querySelectorAll('[data-dk3]')].filter(x => x.checked).map(x => x.dataset.dk3); const doBall = !!(Md.querySelector('[data-dball]') && Md.querySelector('[data-dball]').checked); closeModal(); Md.removeEventListener('click', h);
+      const i = s.cur.phases.indexOf(ph); if (doBall && Bn) frmBallApply(s, i, Bn.P, nw, ctx); if (ks.length) frmApply(s, ph, a, ks.filter(k => !(doBall && /^(elb|shE|shP)/.test(k) && k.endsWith(S))), ctx); saveContact(); frUI(); frDraw(); } };
+  if (Md) Md.addEventListener('click', h); }
+function pr0Ball(s, ph, ctx) { const pr = frPair(s, ph.name, ctx); return pr && pr.evA.ball; }
+setTimeout(() => { try { const s = session(); if (s) frontPairsBuild(s, true); } catch (e) { } }, 4200);
+if (typeof importApply === 'function') { const _iaF = importApply; importApply = function () { const r = _iaF.apply(this, arguments); const s0 = session(); setTimeout(async () => { try { if (APP._ssMediaP) await APP._ssMediaP; } catch (e) { } await new Promise(q => setTimeout(q, 2500)); try { if (s0) { s0._frontTried = false; frontPairsBuild(s0, true); } } catch (e) { } }, 1000); return r; }; }
 
 
 </script>
