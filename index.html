@@ -13277,7 +13277,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.37';
+const APP_VER = '9.38';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -16952,6 +16952,14 @@ for (const k of ['fingersR', 'tipR', 'fingersL', 'tipL']) if (!FRM_KEYS.includes
 Object.assign(FRM_LAB, { fingersR: 'Sağ parmak kökü', tipR: 'Sağ parmak ucu', fingersL: 'Sol parmak kökü', tipL: 'Sol parmak ucu' });
 for (const b of [['wrR', 'fingersR'], ['fingersR', 'tipR'], ['wrL', 'fingersL'], ['fingersL', 'tipL']]) if (!FRM_BONES.some(x => x[0] === b[0] && x[1] === b[1])) FRM_BONES.push(b);
 const D2RH = 180 / Math.PI;
+/* geçersiz noktalar (köşeye düşmüş, boş, sayı olmayan) atılır */
+function cleanPts(o) { if (!o) return o; for (const k of Object.keys(o)) { const p = o[k]; if (!Array.isArray(p) || p.length < 2 || !isFinite(p[0]) || !isFinite(p[1]) || p[0] == null || p[1] == null || (p[0] <= 0.002 && p[1] <= 0.002) || p[0] < -0.05 || p[1] < -0.05 || p[0] > 1.05 || p[1] > 1.05) delete o[k]; } return o; }
+function cleanMan(it) { if (!it) return false; let ch = false; for (const f of ['man2d', 'ballMan']) if (it[f]) { const n0 = Object.keys(it[f]).length; cleanPts(it[f]); if (Object.keys(it[f]).length !== n0) ch = true; if (!Object.keys(it[f]).length) delete it[f]; } if (it.manKeys && it.man2d) it.manKeys = it.manKeys.filter(k => it.man2d[k]); if (it.manKeys && !it.man2d) delete it.manKeys; return ch; }
+/* açı satırı: yeni değer sınır dışı → "olamaz"; şu anki figür değeri zaten sınır dışı → "zaten hatalı" + öneri */
+function angRow(k, cur, nv, lab, lim, weak, attr) { const bad = nv < lim[0] || nv > lim[1], curBad = cur != null && (cur < lim[0] || cur > lim[1]), big = !curBad && cur != null && Math.abs(nv - cur) > 25;
+  const sug = Math.round(clamp(nv, lim[0] + 5, lim[1] - 15)); const val = curBad ? sug : nv;
+  const note = curBad ? ` <span style="color:#ffd43b">⚠ şu anki figür değeri zaten hatalı (${fmt(cur, 0)}°) · öneri ${sug}°</span>` : bad ? ' ⚠ olamaz' : big ? ' ⚠ çok büyük değişim' : '';
+  return { val, html: `<tr style="${(bad && !curBad) || big ? 'color:#ff6b6b' : ''}"><td>${lab}</td><td class="mono">${cur != null ? fmt(cur, 0) + '°' : '—'}</td><td class="mono"><b>${fmt(val, 0)}°</b>${note}</td><td><input type="checkbox" ${attr}="${k}" ${!bad && !big && !curBad && !weak ? 'checked' : ''}></td></tr>` }; }
 /* modelde fingersX = parmak zincirleri (her parmakta 4 eklem): parmak kökü = parmakların kök eklemlerinin ortası */
 function jAug(J) { const o = Object.assign({}, J); for (const X of ['R', 'L']) { const f = J['fingers' + X]; if (Array.isArray(f) && Array.isArray(f[0]) && Array.isArray(f[0][0])) { const m = f.map(q => q[0]).filter(Boolean); o['fingers' + X] = m.length ? [0, 1, 2].map(i => m.reduce((a, q) => a + q[i], 0) / m.length) : null; } } return o; }
 function ang2(a, b, c) { if (!a || !b || !c) return null; const u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]], d = Math.hypot(...u) * Math.hypot(...v); return d ? Math.acos(clamp((u[0] * v[0] + u[1] * v[1]) / d, -1, 1)) * D2RH : null; }
@@ -16983,7 +16991,7 @@ function frManOpen() {
   if (!auto && !it.man2d) { toast('Önce 📐 Hizala ile iskeleti fotoğrafa oturt; sonra noktaları düzeltebilirsin.'); return; }
   const c = frCalibFor(s, it), pr = frPair(s, it.name, ctx), ph = s.cur.phases.find(p => p.name === it.name);
   const keys = FRM_KEYS.concat(bA ? ['ball', 'ballR'] : []), labels = Object.assign({}, FRM_LAB, { ball: 'Top (ortası)', ballR: 'Top kenarı (boyu)' }); labels['wr' + S] = 'Şut eli · bilek'; labels['fingers' + S] = 'Şut eli · parmak kökü'; labels['tip' + S] = 'Şut eli · parmak ucu'; labels['wr' + G] = 'Destek eli · bilek'; labels['fingers' + G] = 'Destek eli · parmak kökü'; labels['tip' + G] = 'Destek eli · parmak ucu';
-  const pts = Object.assign({}, auto || {}, it.man2d || {}), aut = Object.assign({}, auto || it.man2d); if (bA) { Object.assign(aut, { ball: bA.ball, ballR: bA.ballR }); Object.assign(pts, it.ballMan || { ball: bA.ball, ballR: bA.ballR }); }
+  cleanMan(it); const pts = cleanPts(Object.assign({}, auto || {}, it.man2d || {})), aut = cleanPts(Object.assign({}, auto || it.man2d)); if (bA) { Object.assign(aut, { ball: bA.ball, ballR: bA.ballR }); Object.assign(pts, it.ballMan || { ball: bA.ball, ballR: bA.ballR }); }
   const hid = it.ballHide ? { ball: true, ballR: true } : {}; if (it.ballHide) { delete pts.ball; delete pts.ballR; } const pts0 = deep(pts);
   /* el çubuklarının fotoğraftaki en büyük boyu (gerçek boy × kamera ölçeği) */
   const maxLen = {}; try { if (c && pr && pr.evA) { const cam = new Camera(c.cam); cam.setup(c.w, c.h); const J = jAug(pr.evA.sk.J), k = it.w / c.w; for (const X of ['R', 'L']) { const z = cam.proj(J['wr' + X])[2]; if (!(z > 0.1)) continue; maxLen['fingers' + X] = ['wr' + X, vdist(J['wr' + X], J['fingers' + X]) * cam.focal / z * k]; if (J['tip' + X]) maxLen['tip' + X] = ['fingers' + X, vdist(J['fingers' + X], J['tip' + X]) * cam.focal / z * k]; } } } catch (e) { }
@@ -17025,8 +17033,7 @@ function frmApplyAsk2(s, it, ctx, moved, auto, ballDone) {
   const touch = new Set(); for (const k of moved) { const X = k.slice(-1); if (/^(kn|an|ballF|hip)/.test(k)) { touch.add('kn' + X); touch.add('hpF' + X); } if (/^(sh|hip|pelvis|neck)/.test(k)) { touch.add('trunkFlex'); touch.add('hpF' + S); } if (/^(sh|el|wr)/.test(k) && X === S && !ballDone) { touch.add('elb' + S); touch.add('shE' + S); } if (/^(el|wr|fingers)/.test(k)) touch.add('wrE' + X); if (/^(fingers|tip)/.test(k)) touch.add('fgF' + X); }
   const LBL = { ['kn' + S]: 'Diz (şut tarafı)', ['kn' + G]: 'Diz (diğer)', ['hpF' + S]: 'Kalça bükülme', ['hpF' + G]: 'Kalça (diğer)', trunkFlex: 'Gövde öne eğim (+ öne)', ['elb' + S]: 'Dirsek bükülme', ['shE' + S]: 'Omuz (kol yüksekliği)', ['wrE' + S]: 'Bilek yatışı (şut eli)', ['wrE' + G]: 'Bilek (destek eli)', ['fgF' + S]: 'Parmak bükülme (şut eli)', ['fgF' + G]: 'Parmak (destek eli)' };
   const err = it.calib && it.calib.err; const weak = err != null && err > 22;
-  const rows = Object.keys(a).filter(k => touch.has(k) && LBL[k]).map(k => { const cur = ph.pose[k], lim = ANG_LIM[k.replace(/[RL]$/, '')] || [-999, 999]; const bad = a[k] < lim[0] || a[k] > lim[1], big = cur != null && Math.abs(a[k] - cur) > 25; const ok = !bad && !big && !weak;
-    return `<tr style="${bad || big ? 'color:#ff6b6b' : ''}"><td>${LBL[k]}</td><td class="mono">${cur != null ? fmt(cur, 0) + '°' : '—'}</td><td class="mono"><b>${fmt(a[k], 0)}°</b>${bad ? ' ⚠ olamaz' : big ? ' ⚠ çok büyük değişim' : ''}</td><td><input type="checkbox" data-frmk="${k}" ${ok ? 'checked' : ''}></td></tr>`; });
+  const rows = Object.keys(a).filter(k => touch.has(k) && LBL[k]).map(k => { const r = angRow(k, ph.pose[k], a[k], LBL[k], ANG_LIM[k.replace(/[RL]$/, '')] || [-999, 999], weak, 'data-frmk'); a[k] = r.val; return r.html; });
   if (!rows.length) { toast(`${moved.length} nokta düzeltildi${ballDone ? ' (kol topa göre çözüldü)' : ''}.`); return; }
   openModal('Düzeltilen noktalardan ölçülen açılar', `<p class="note">${esc(it.name)} · yalnız bu açılışta oynattığın noktaların açıları. ${ballDone ? 'Kol topa göre çözüldüğü için omuz ve dirsek sorulmuyor. ' : ''}İşaretli açılar bu evrenin <b>mevcut</b> figürüne yazılır; ↶ ile geri alınabilir.</p>
     ${weak ? `<p class="note" style="color:#ffd43b">⚠ Bu karede hizalama zayıf (${Math.round(err)} px): açılar güvenilir değil, kutular işaretsiz geldi. Önce 📐 Hizala'yı iyileştirmen önerilir.</p>` : ''}
@@ -17158,7 +17165,7 @@ function dualCore(s, iS, iF, ctx, fromAuto) {
   const Jm = jAug(pr.evA.sk.J), held = pr.evA.ball && pr.evA.ballState === 'held';
   const LAB = Object.assign({}, FRM_LAB, { ball: 'Top (ortası)', ballR: 'Top kenarı (boyu)' }); LAB['wr' + S] = 'Şut eli · bilek'; LAB['fingers' + S] = 'Şut eli · parmak kökü'; LAB['tip' + S] = 'Şut eli · parmak ucu'; LAB['wr' + G] = 'Destek eli · bilek'; LAB['fingers' + G] = 'Destek eli · parmak kökü'; LAB['tip' + G] = 'Destek eli · parmak ucu';
   const keys = FRM_KEYS.filter(k => (APP.settings && APP.settings.handDetail) || !/^(fingers|tip)/.test(k)).concat(held ? ['ball', 'ballR'] : []);
-  const mk = (it, tag) => { const V = { tag, it, cc: dCamOf(s, it), z: 1, px: 0, py: 0 }; const a = frmAuto(s, it, ctx) || {}; const b = held ? frmBallAuto(s, it, ctx) : null; V.auto = Object.assign({}, a, b ? { ball: b.ball, ballR: b.ballR } : {}); V.pts = Object.assign({}, V.auto, it.man2d || {}, it.ballMan || {}); V.p0 = deep(fromAuto ? V.auto : V.pts); return V; };
+  const mk = (it, tag) => { const V = { tag, it, cc: dCamOf(s, it), z: 1, px: 0, py: 0 }; const a = frmAuto(s, it, ctx) || {}; const b = held ? frmBallAuto(s, it, ctx) : null; cleanMan(it); V.auto = cleanPts(Object.assign({}, a, b ? { ball: b.ball, ballR: b.ballR } : {})); V.pts = cleanPts(Object.assign({}, V.auto, it.man2d || {}, it.ballMan || {})); V.p0 = deep(fromAuto ? V.auto : V.pts); return V; };
   const VS = mk(iS, 'Yandan'), VF = mk(iF, 'Önden'), VV = [VS, VF];
   const moved = (V, k) => V.pts[k] && (!V.p0[k] || Math.hypot(V.pts[k][0] - V.p0[k][0], V.pts[k][1] - V.p0[k][1]) > 0.0015);
   const P3 = k => { const a = VS.pts[k], b = VF.pts[k], m0 = moved(VS, k), m1 = moved(VF, k); const base = k === 'ball' ? pr.evA.ball : Jm[k]; if (!base) return null;
@@ -17238,8 +17245,7 @@ function dualSave(s, ph, iS, iF, VS, VF, ctx, Jm, P3, J2, held, moved) {
   const a = {}; for (const k of touch) { if (M0[k] == null || M1[k] == null) continue; const d = M1[k] - M0[k]; if (Math.abs(d) < 1) continue; const cur = ph.pose[k]; if (cur == null) continue; a[k] = Math.round((cur + d) * 10) / 10; }
   const LBL = { ['kn' + S]: 'Diz (şut tarafı)', ['kn' + G]: 'Diz (diğer)', ['hpF' + S]: 'Kalça bükülme', ['hpF' + G]: 'Kalça (diğer)', trunkFlex: 'Gövde öne eğim', ['elb' + S]: 'Dirsek (şut kolu)', ['elb' + G]: 'Dirsek (destek kolu)', ['shE' + S]: 'Omuz yükselme (şut)', ['shE' + G]: 'Omuz yükselme (destek)', ['shP' + S]: 'Kol yana açılım (şut)', ['shP' + G]: 'Kol yana açılım (destek)', ['wrE' + S]: 'Bilek yatışı (şut eli)', ['wrE' + G]: 'Bilek (destek eli)', ['fgF' + S]: 'Parmak bükülme (şut eli)', ['fgF' + G]: 'Parmak (destek eli)' };
   const LIM = Object.assign({}, ANG_LIM, { shP: [-70, 160] }); const errs = mvK.map(k => P3(k)).filter(r => r && r.err > 0.06).length;
-  const rows = Object.keys(a).filter(k => LBL[k]).map(k => { const cur = ph.pose[k], lim = LIM[k.replace(/[RL]$/, '')] || [-999, 999], bad = a[k] < lim[0] || a[k] > lim[1], big = Math.abs(a[k] - cur) > 25;
-    return `<tr style="${bad || big ? 'color:#ff6b6b' : ''}"><td>${LBL[k]}</td><td class="mono">${fmt(cur, 0)}°</td><td class="mono"><b>${fmt(a[k], 0)}°</b>${bad ? ' ⚠ olamaz' : big ? ' ⚠ çok büyük' : ''}</td><td><input type="checkbox" data-dk3="${k}" ${!bad && !big ? 'checked' : ''}></td></tr>`; });
+  const rows = Object.keys(a).filter(k => LBL[k]).map(k => { const r = angRow(k, ph.pose[k], a[k], LBL[k], LIM[k.replace(/[RL]$/, '')] || [-999, 999], false, 'data-dk3'); a[k] = r.val; return r.html; });
   let ballRow = ''; let nw = null; if (Bn) { const m = measure(frPair(s, ph.name, ctx).evA, ctx); nw = [0, 1, 2].map(i => (Bn.P[i] - m.eye[i]) * 100); ballRow = `<tr><td>Top–Göz X / Y / Z</td><td class="mono">${fmt(m.ballX, 0)} / ${fmt(m.ballY, 0)} / ${fmt(m.ballZ, 0)}</td><td class="mono"><b>${nw.map(v => fmt(v, 0)).join(' / ')}</b> cm</td><td><input type="checkbox" data-dball checked></td></tr>`; }
   const cS = held ? dContact3(J, Bn ? Bn.P : pr0Ball(s, ph, ctx), S) : null, cG = held ? dContact3(J, Bn ? Bn.P : pr0Ball(s, ph, ctx), G) : null;
   if (!rows.length && !ballRow) { saveContact(); toast('Noktalar iki fotoğrafa kaydedildi (figüre etkisi yok).'); frUI(); frDraw(); return; }
@@ -17257,7 +17263,7 @@ if (typeof importApply === 'function') { const _iaF = importApply; importApply =
 
 /* ---- "✋ Düzeltmeyi figüre uygula": kaydedilmiş noktalar (yandan / önden / top) otomatik noktalarla karşılaştırılır, bütün değişen açılar tek pencerede ---- */
 function applyStoredFix() { const s = session(), it = frItems(s)[FR.sel]; if (!it) return; const nm = it.extra === 'front' ? it.phaseOf : !it.extra ? it.name : null; if (!nm) return; const ctx = getCtx();
-  const iS = (FR.cache[s.id] || []).find(x => x.name === nm && !x.extra && x.img), iF = frontOf(s, nm); if (!iS) return;
+  const iS = (FR.cache[s.id] || []).find(x => x.name === nm && !x.extra && x.img), iF = frontOf(s, nm); if (!iS) return; if (cleanMan(iS) | cleanMan(iF)) frSave();
   if (iF && frCalibFor(s, iS) && frCalibFor(s, iF) && (iS.man2d || iF.man2d || iS.ballMan || iF.ballMan)) { const D = dualCore(s, iS, iF, ctx, true); if (!D) return; return dualSave(s, D.ph, iS, iF, D.VS, D.VF, ctx, D.Jm, D.P3, D.J2, D.held, D.moved); }
   const auto = frmAuto(s, iS, ctx); if (!auto) { toast('Önce 📐 Hizala.'); return; } const bA = frmBallAuto(s, iS, ctx);
   const body = () => { if (iS.man2d) { const mk = Object.keys(iS.man2d).filter(k => !auto[k] || Math.hypot(iS.man2d[k][0] - auto[k][0], iS.man2d[k][1] - auto[k][1]) > 0.0015); if (mk.length) frmApplyAsk2(s, iS, ctx, mk, auto, false); else toast('Kayıtlı düzeltme figürle aynı.'); } };
@@ -17266,6 +17272,9 @@ if (typeof frUI === 'function') { const _fuA = frUI; frUI = function () { _fuA.a
   const iS = (FR.cache[s.id] || []).find(x => x.name === nm && !x.extra), iF = frontOf(s, nm); if (!((iS && (iS.man2d || iS.ballMan)) || (iF && (iF.man2d || iF.ballMan)))) return;
   const b = `<button class="btn sm pri" data-fixapply>✋ Düzeltmeyi figüre uygula</button>`; const sp = T.querySelector('.spacer'); if (sp) sp.insertAdjacentHTML('beforebegin', b); else T.insertAdjacentHTML('beforeend', b); } catch (e) { console.warn(e); } }; }
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-fixapply]')) { e.stopPropagation(); applyStoredFix(); } }, true);
+
+/* Kare Kare: seçili karedeki bozuk noktalar açılışta temizlenir */
+if (typeof frUI === 'function') { const _fuC = frUI; frUI = function () { try { const s = session(), it = frItems(s)[FR.sel]; if (it) { const nm = it.extra === 'front' ? it.phaseOf : it.name; const a = (FR.cache[s.id] || []).find(x => x.name === nm && !x.extra), b = frontOf(s, nm); if (cleanMan(it) | cleanMan(a) | cleanMan(b)) { frSave(); toast('Bozuk (köşeye düşmüş) noktalar temizlendi.'); } } } catch (e) { } return _fuC.apply(this, arguments); }; }
 
 /* ===== v9.37 Topa bağlı el: saat kadranı (üstten bakış) + kayma kaydırıcısı · "soldan gelen tutuş" deseni · el topun arkasına geliş ölçümü =====
    Saat: şutçunun arkasından / üstten bakış — 12 pota yönü, 6 topun arkası (şutçuya bakan yüz), 3 topun sağ yanı, 9 sol yanı (sağ elli için; sol elde aynası).
