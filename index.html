@@ -13277,7 +13277,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.35';
+const APP_VER = '9.36';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -17152,31 +17152,34 @@ function dContact3(J, B, X) { if (!B) return null; const d3 = (p, a, q) => { con
   const A = d3(B, J['wr' + X], J['fingers' + X]), C = J['tip' + X] ? d3(B, J['fingers' + X], J['tip' + X]) : { d: 9, t: 0 }; const g = Math.min(A.d, C.d) - R; const where = A.d <= C.d ? (A.t < 0.7 ? 'avuçta' : 'parmak kökünde') : (C.t > 0.45 ? 'parmak ucunda' : 'parmak kökünde'); return { touch: g < 0.015, gap: Math.round(Math.max(0, g) * 1000) / 10, where }; }
 
 /* ---- yan yana düzeltme ekranı ---- */
-function dualOpen(s, iS, iF, ctx) {
-  const S = ctx.shootSide, G = S === 'R' ? 'L' : 'R', pr = frPair(s, iS.name, ctx), ph = s.cur.phases.find(p => p.name === iS.name); if (!pr || !ph) { toast('Bu kare bir evreye bağlı değil.'); return; }
+function dualOpen(s, iS, iF, ctx) { const D = dualCore(s, iS, iF, ctx, false); if (!D) return; return dualUI(s, iS, iF, ctx, D); }
+function dualCore(s, iS, iF, ctx, fromAuto) {
+  const S = ctx.shootSide, G = S === 'R' ? 'L' : 'R', pr = frPair(s, iS.name, ctx), ph = s.cur.phases.find(p => p.name === iS.name); if (!pr || !ph) { toast('Bu kare bir evreye bağlı değil.'); return null; }
   const Jm = jAug(pr.evA.sk.J), held = pr.evA.ball && pr.evA.ballState === 'held';
   const LAB = Object.assign({}, FRM_LAB, { ball: 'Top (ortası)', ballR: 'Top kenarı (boyu)' }); LAB['wr' + S] = 'Şut eli · bilek'; LAB['fingers' + S] = 'Şut eli · parmak kökü'; LAB['tip' + S] = 'Şut eli · parmak ucu'; LAB['wr' + G] = 'Destek eli · bilek'; LAB['fingers' + G] = 'Destek eli · parmak kökü'; LAB['tip' + G] = 'Destek eli · parmak ucu';
   const keys = FRM_KEYS.concat(held ? ['ball', 'ballR'] : []);
-  const mk = (it, tag) => { const V = { tag, it, cc: dCamOf(s, it), z: 1, px: 0, py: 0 }; const a = frmAuto(s, it, ctx) || {}; const b = held ? frmBallAuto(s, it, ctx) : null; V.auto = Object.assign({}, a, b ? { ball: b.ball, ballR: b.ballR } : {}); V.pts = Object.assign({}, V.auto, it.man2d || {}, it.ballMan || {}); V.p0 = deep(V.pts); return V; };
-  const VS = mk(iS, 'Yandan'), VF = mk(iF, 'Önden'), VV = [VS, VF]; const st = { sel: null, lock: new Set(), undo: [], drag: null, hold: null, act: null, loupe: null, view: 0 };
+  const mk = (it, tag) => { const V = { tag, it, cc: dCamOf(s, it), z: 1, px: 0, py: 0 }; const a = frmAuto(s, it, ctx) || {}; const b = held ? frmBallAuto(s, it, ctx) : null; V.auto = Object.assign({}, a, b ? { ball: b.ball, ballR: b.ballR } : {}); V.pts = Object.assign({}, V.auto, it.man2d || {}, it.ballMan || {}); V.p0 = deep(fromAuto ? V.auto : V.pts); return V; };
+  const VS = mk(iS, 'Yandan'), VF = mk(iF, 'Önden'), VV = [VS, VF];
+  const moved = (V, k) => V.pts[k] && (!V.p0[k] || Math.hypot(V.pts[k][0] - V.p0[k][0], V.pts[k][1] - V.p0[k][1]) > 0.0015);
+  const P3 = k => { const a = VS.pts[k], b = VF.pts[k], m0 = moved(VS, k), m1 = moved(VF, k); const base = k === 'ball' ? pr.evA.ball : Jm[k]; if (!base) return null;
+    if (!m0 && !m1) return { P: base, err: 0 }; if (a && b) { const T = dTriang(dRayOf(VS, a), dRayOf(VF, b)); if (T) return T; } return { P: m0 ? dAtDepth(VS, a, base) : dAtDepth(VF, b, base), err: 0, one: true }; };
+  const J2 = () => { const J = Object.assign({}, Jm); for (const k of FRM_KEYS) { if (!Jm[k]) continue; const r = P3(k); if (r) J[k] = r.P; } return J; };
+  return { S, G, pr, ph, Jm, held, LAB, keys, VS, VF, VV, moved, P3, J2 }; }
+function dualUI(s, iS, iF, ctx, D) { const { S, G, pr, ph, Jm, held, LAB, keys, VS, VF, VV, moved, P3, J2 } = D; const st = { sel: null, lock: new Set(), undo: [], drag: null, hold: null, act: null, loupe: null, view: 0 };
   const ov = document.createElement('div'); ov.id = 'ptEd'; ov.style.cssText = 'position:fixed;inset:0;z-index:10050;background:#05070a;display:flex;flex-direction:column;color:#e9e6df;font-family:Barlow,Arial;touch-action:none';
-  const port = innerHeight > innerWidth * 1.1;
-  ov.innerHTML = `<style>#ptEd button{background:#1b222c;color:#fff;border:1px solid #2c3440;border-radius:10px;padding:7px 12px;font-size:15px;min-height:42px}#ptEd button.pri{background:#f5a623;color:#15171b;border:0;font-weight:700}#ptEd .dch button{font-size:13px;min-height:34px;padding:4px 10px;white-space:nowrap}#ptEd .dch button.on{border-color:#f5a623}#ptEd .dch button.mv{color:#f5a623}#ptEd .dch button.bad{color:#ff6b6b}</style>
-    <div style="display:flex;gap:8px;align-items:center;padding:8px 10px;background:#0b0f14;flex-wrap:wrap"><b style="font-size:16px">✋ ${esc(iS.name)} · yandan + önden</b><span style="color:#9aa6b5;font-size:13px;flex:1;min-width:200px">Noktaya dokun (iki fotoğrafta birlikte seçilir), basılı tutup sürükle. Diğer fotoğraftaki kesik çizgi noktanın olabileceği yerdir. Kaydedince 3B hesaplanır.</span>
+  const port = false;
+  ov.innerHTML = `<style>#ptEd button{background:#1b222c;color:#fff;border:1px solid #2c3440;border-radius:10px;padding:5px 11px;font-size:14px;min-height:36px}#ptEd button.pri{background:#f5a623;color:#15171b;border:0;font-weight:700}#ptEd .dch button{font-size:13px;min-height:34px;padding:4px 10px;white-space:nowrap}#ptEd .dch button.on{border-color:#f5a623}#ptEd .dch button.mv{color:#f5a623}#ptEd .dch button.bad{color:#ff6b6b}</style>
+    <div style="display:flex;gap:6px;align-items:center;padding:5px 8px;background:#0b0f14;flex-wrap:wrap"><b style="font-size:15px">✋ ${esc(iS.name)} · yandan + önden</b><span style="flex:1"></span><button data-d="p3">3B</button>
     <button data-d="undo">↶ Geri al</button><button data-d="lock">🔒 Kilitle</button><button data-d="reset">⟲ Otomatiğe dön</button><button data-d="zin">＋</button><button data-d="zout">－</button><button data-d="x">İptal</button><button data-d="ok" class="pri">✓ Kaydet</button></div>
-    <div style="flex:1;display:flex;flex-direction:${port ? 'column' : 'row'};gap:6px;padding:6px;min-height:0">${VV.map((V, i) => `<div style="position:relative;flex:1;min-height:0;min-width:0;background:#000;border-radius:8px;overflow:hidden"><canvas data-dv="${i}" style="position:absolute;inset:0;width:100%;height:100%"></canvas><canvas data-dl="${i}" width="300" height="300" style="position:absolute;width:150px;height:150px;border-radius:50%;border:2px solid #f5a623;display:none;pointer-events:none;background:#000"></canvas><span style="position:absolute;left:8px;top:6px;background:rgba(10,13,17,.8);padding:2px 8px;border-radius:6px;font-weight:700">${V.tag}</span></div>`).join('')}
-    <canvas data-d3 width="360" height="300" style="width:${port ? '100%' : '180px'};height:${port ? '120px' : 'auto'};align-self:${port ? 'stretch' : 'center'};background:#0d1117;border-radius:8px"></canvas></div>
+    <div style="flex:1;display:flex;flex-direction:row;gap:4px;padding:4px;min-height:0;position:relative">${VV.map((V, i) => `<div style="position:relative;flex:1;min-height:0;min-width:0;background:#000;border-radius:8px;overflow:hidden"><canvas data-dv="${i}" style="position:absolute;inset:0;width:100%;height:100%"></canvas><canvas data-dl="${i}" width="300" height="300" style="position:absolute;width:150px;height:150px;border-radius:50%;border:2px solid #f5a623;display:none;pointer-events:none;background:#000"></canvas><span style="position:absolute;left:8px;top:6px;background:rgba(10,13,17,.8);padding:2px 8px;border-radius:6px;font-weight:700">${V.tag}</span></div>`).join('')}
+    <canvas data-d3 width="360" height="300" style="position:absolute;right:14px;bottom:62px;width:220px;height:auto;background:rgba(13,17,23,.92);border:1px solid #2c3440;border-radius:8px;display:none"></canvas></div>
     <div class="dch" style="display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#0b0f14"></div>`;
   document.body.appendChild(ov);
   const cvs = VV.map((V, i) => ov.querySelector(`[data-dv="${i}"]`)), lps = VV.map((V, i) => ov.querySelector(`[data-dl="${i}"]`)), c3 = ov.querySelector('[data-d3]'), chips = ov.querySelector('.dch');
   VV.forEach(V => { V.im = V.it.img; V.W = V.it.w; V.H = V.it.h; });
   const fit = i => { const V = VV[i], r = cvs[i].getBoundingClientRect(), f = Math.min(r.width / V.W, r.height / V.H) * V.z; return { f, ox: (r.width - V.W * f) / 2 + V.px, oy: (r.height - V.H * f) / 2 + V.py, r }; };
   const scr = (i, p) => { const F = fit(i); return [F.ox + p[0] * VV[i].W * F.f, F.oy + p[1] * VV[i].H * F.f]; };
-  const moved = (V, k) => V.pts[k] && (!V.p0[k] || Math.hypot(V.pts[k][0] - V.p0[k][0], V.pts[k][1] - V.p0[k][1]) > 0.0015);
   /* 3B: her nokta için iki fotoğraftan (varsa) kesişim; tek fotoğrafta oynatıldıysa diğer eksen korunur */
-  const P3 = k => { const a = VS.pts[k], b = VF.pts[k], m0 = moved(VS, k), m1 = moved(VF, k); const base = k === 'ball' ? pr.evA.ball : Jm[k]; if (!base) return null;
-    if (!m0 && !m1) return { P: base, err: 0 }; if (a && b) { const T = dTriang(dRayOf(VS, a), dRayOf(VF, b)); if (T) return T; } return { P: m0 ? dAtDepth(VS, a, base) : dAtDepth(VF, b, base), err: 0, one: true }; };
-  const J2 = () => { const J = Object.assign({}, Jm); for (const k of FRM_KEYS) { if (!Jm[k]) continue; const r = P3(k); if (r) J[k] = r.P; } return J; };
   const valOf = k => { const J = J2(), M = dM3(J); if (/^kn/.test(k)) return `diz ${Math.round(M[k])}° (3B)`; if (/^el/.test(k)) return `dirsek ${Math.round(M['elb' + k.slice(-1)])}° (3B)`; if (/^wr/.test(k)) return M['wrE' + k.slice(-1)] != null ? `bilek yatışı ${Math.round(M['wrE' + k.slice(-1)])}°` : '';
     if (/^fingers/.test(k)) return M['fgF' + k.slice(-1)] != null ? `parmak bükülme ${Math.round(M['fgF' + k.slice(-1)])}°` : ''; if (/^sh/.test(k)) return `omuz ${Math.round(M['shE' + k.slice(-1)])}° · açılım ${Math.round(M['shP' + k.slice(-1)] || 0)}°`;
     if (/^tip|^ball/.test(k) && held) { const B = (P3('ball') || {}).P, X = /^tip/.test(k) ? k.slice(-1) : S, cc = dContact3(J, B, X); return cc ? (cc.touch ? `temas ✓ · ${cc.where}` : `ayrıldı ${cc.gap} cm`) : ''; } const r = P3(k); return r && r.err > 0.06 ? `⚠ iki fotoğraf uyuşmuyor (${Math.round(r.err * 100)} cm)` : ''; };
@@ -17219,6 +17222,7 @@ function dualOpen(s, iS, iF, ctx) {
     else if (a === 'lock') { if (st.sel) { if (st.lock.has(st.sel)) st.lock.delete(st.sel); else st.lock.add(st.sel); } else toast('Önce bir nokta seç.'); }
     else if (a === 'reset') { VV.forEach(V => { V.pts = deep(V.auto); }); st.undo = []; }
     else if (a === 'zin' || a === 'zout') { const V = VV[st.view]; V.z = a === 'zin' ? Math.min(8, V.z * 1.5) : Math.max(1, V.z / 1.5); if (V.z === 1) { V.px = 0; V.py = 0; } }
+    else if (a === 'p3') { c3.style.display = c3.style.display === 'none' ? 'block' : 'none'; }
     else if (a === 'x') { ov.remove(); return; }
     else if (a === 'ok') { ov.remove(); dualSave(s, ph, iS, iF, VS, VF, ctx, Jm, P3, J2, held, moved); return; } draw(); });
   window.addEventListener('resize', draw, { once: true }); setTimeout(draw, 40);
@@ -17248,6 +17252,18 @@ function dualSave(s, ph, iS, iF, VS, VF, ctx, Jm, P3, J2, held, moved) {
 function pr0Ball(s, ph, ctx) { const pr = frPair(s, ph.name, ctx); return pr && pr.evA.ball; }
 setTimeout(() => { try { const s = session(); if (s) frontPairsBuild(s, true); } catch (e) { } }, 4200);
 if (typeof importApply === 'function') { const _iaF = importApply; importApply = function () { const r = _iaF.apply(this, arguments); const s0 = session(); setTimeout(async () => { try { if (APP._ssMediaP) await APP._ssMediaP; } catch (e) { } await new Promise(q => setTimeout(q, 2500)); try { if (s0) { s0._frontTried = false; frontPairsBuild(s0, true); } } catch (e) { } }, 1000); return r; }; }
+
+/* ---- "✋ Düzeltmeyi figüre uygula": kaydedilmiş noktalar (yandan / önden / top) otomatik noktalarla karşılaştırılır, bütün değişen açılar tek pencerede ---- */
+function applyStoredFix() { const s = session(), it = frItems(s)[FR.sel]; if (!it) return; const nm = it.extra === 'front' ? it.phaseOf : !it.extra ? it.name : null; if (!nm) return; const ctx = getCtx();
+  const iS = (FR.cache[s.id] || []).find(x => x.name === nm && !x.extra && x.img), iF = frontOf(s, nm); if (!iS) return;
+  if (iF && frCalibFor(s, iS) && frCalibFor(s, iF) && (iS.man2d || iF.man2d || iS.ballMan || iF.ballMan)) { const D = dualCore(s, iS, iF, ctx, true); if (!D) return; return dualSave(s, D.ph, iS, iF, D.VS, D.VF, ctx, D.Jm, D.P3, D.J2, D.held, D.moved); }
+  const auto = frmAuto(s, iS, ctx); if (!auto) { toast('Önce 📐 Hizala.'); return; } const bA = frmBallAuto(s, iS, ctx);
+  const body = () => { if (iS.man2d) { const mk = Object.keys(iS.man2d).filter(k => !auto[k] || Math.hypot(iS.man2d[k][0] - auto[k][0], iS.man2d[k][1] - auto[k][1]) > 0.0015); if (mk.length) frmApplyAsk2(s, iS, ctx, mk, auto, false); else toast('Kayıtlı düzeltme figürle aynı.'); } };
+  if (iS.ballMan && bA) { const P = Object.assign({}, iS.ballMan); frmBallAsk(s, iS, ctx, P, ['ball', 'ballR'], bA, body); } else body(); }
+if (typeof frUI === 'function') { const _fuA = frUI; frUI = function () { _fuA.apply(this, arguments); try { const s = session(), it = frItems(s)[FR.sel], T = document.getElementById('frTools'); if (!it || !T || T.querySelector('[data-fixapply]')) return; const nm = it.extra === 'front' ? it.phaseOf : !it.extra ? it.name : null; if (!nm) return;
+  const iS = (FR.cache[s.id] || []).find(x => x.name === nm && !x.extra), iF = frontOf(s, nm); if (!((iS && (iS.man2d || iS.ballMan)) || (iF && (iF.man2d || iF.ballMan)))) return;
+  const b = `<button class="btn sm pri" data-fixapply>✋ Düzeltmeyi figüre uygula</button>`; const sp = T.querySelector('.spacer'); if (sp) sp.insertAdjacentHTML('beforebegin', b); else T.insertAdjacentHTML('beforeend', b); } catch (e) { console.warn(e); } }; }
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-fixapply]')) { e.stopPropagation(); applyStoredFix(); } }, true);
 
 
 </script>
