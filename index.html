@@ -6720,7 +6720,7 @@ function drawTrailHud(cv, ev, tr, trB, t, P, opt) {
   if (!tr || !ev) return; const g = cv.getContext('2d'); const d = cv._dpr || 1, w = cv.width / d, h = cv.height / d; g.setTransform(d, 0, 0, d, 0, 0);
   const st = opt.stats || tr.stats || {};
   // etiket satırı
-  const chips = []; if (st.jump >= 3) chips.push(`SIÇRAMA ${fmt(st.jump, 0)} cm`); if (st.relLab) chips.push(st.relLab.toUpperCase()); if (st.motion) chips.push(st.motion === 2 ? `İKİ HAREKET · ${fmt(st.pause, 0)} ms` : 'TEK HAREKET'); if (st.src === 'video') { chips.push('VİDEO ÖLÇÜMÜ'); try { const ss = session(); if (ss && ss.track) chips.push(ss.fusedV >= (typeof FUSE_V !== 'undefined' ? FUSE_V : 1) ? 'İKİ VİDEO BİRLEŞİK ✓' : ss.fuseWhy ? 'BİRLEŞMEDİ: ' + String(ss.fuseWhy).toUpperCase() : 'İKİ VİDEO BEKLENİYOR'); } catch (e) { } } if (opt.vdiff != null && opt.vdiff > 6) chips.push(`⚠ MODEL–VİDEO ${fmt(opt.vdiff, 0)} cm`);
+  const chips = []; if (st.jump >= 3) chips.push(`SIÇRAMA ${fmt(st.jump, 0)} cm`); if (st.relLab) chips.push(st.relLab.toUpperCase()); if (st.motion) chips.push(st.motion === 2 ? `İKİ HAREKET · ${fmt(st.pause, 0)} ms` : 'TEK HAREKET'); if (st.src === 'video') { chips.push('VİDEO ÖLÇÜMÜ'); try { const ss = session(); if (ss && ss.track) chips.push(ss.fusedV >= (typeof FUSE_V !== 'undefined' ? FUSE_V : 1) ? 'İKİ VİDEO BİRLEŞİK ✓' : ss.fuseWhy ? 'BİRLEŞMEDİ: ' + String(ss.fuseWhy).toUpperCase() : 'İKİ VİDEO BEKLENİYOR'); try { const bb = typeof idealBalBad === 'function' ? idealBalBad(ss) : []; if (bb.length) chips.push('İDEAL DENGESİZ ⚠ ' + bb.map(b => b.name).join(', ').toLocaleUpperCase('tr')); } catch (e) { } } catch (e) { } } if (opt.vdiff != null && opt.vdiff > 6) chips.push(`⚠ MODEL–VİDEO ${fmt(opt.vdiff, 0)} cm`);
   let x = 18; const y = 58; g.font = '700 11px "Barlow Condensed", Arial, sans-serif';
   for (const c of chips) { const tw = g.measureText(c).width + 12; g.fillStyle = 'rgba(10,13,17,.72)'; roundRect(g, x, y, tw, 18, 4); g.fill(); g.strokeStyle = `rgba(${P.amber},.8)`; g.lineWidth = 1; g.stroke(); g.fillStyle = `rgba(${P.amber},1)`; g.fillText(c, x + 6, y + 13); x += tw + 5; if (x > w * 0.7) break; }
   // sıçrama çubuğu (sol kenar): tepe çubuğun üstüne yakın oturur, anlık yükseklik sayıyla
@@ -13277,7 +13277,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.30';
+const APP_VER = '9.31';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -16833,6 +16833,56 @@ function fuseWhy(s) { try { if (typeof SSM === 'undefined' || SSM.sid !== s.id) 
     if (!fuMeasure(s)) return 'ölçek okunamadı (Top Tutuş anı klipte yok)'; } catch (e) { return 'hata: ' + e.message; } return null; }
 if (typeof fuseSession === 'function') { const _fsW = fuseSession; fuseSession = function (s) { let ok = false; try { ok = _fsW.apply(this, arguments); } catch (e) { console.warn(e); } try { if (ok) delete s.fuseWhy; else s.fuseWhy = fuseWhy(s) || 'bilinmeyen neden'; } catch (e) { } return ok; }; }
 async function autoFuse(s) { try { if (!s || typeof ssmLoad !== 'function') return null; await ssmLoad(s); if (s.fusedV === (typeof FUSE_V !== 'undefined' ? FUSE_V : 1)) return true; const ok = fuseSession(s); persist(); return ok; } catch (e) { console.warn('autoFuse', e); return false; } }
+
+/* ===== v9.31 ⚖ İdealin dengesi =====
+   Ayaklar yerdeyken idealin ağırlık merkezi ayak ortasında olmalı (topuk 0 · parmak kökü 100; doğru aralık ~40–60).
+   · balFrac: ağırlık merkezinin ayak üzerindeki yeri · balanceFix: diz / kalça / gövdeyi EN AZ değiştirerek ağırlığı ayak ortasına alır
+   · varsayılan ideal ve kayıtlı bütün oturumlar (idealV 6) dengelenir; eski ideal s.idealPrev6'da saklı
+   · koçun / kişisel uyarlamanın bozduğu denge: çipte uyarı + "⚖ İdeali dengele" · Kare Kare ve raporda ağırlık çizgisi */
+function balFrac(ev, ctx) { try { const m = measure(ev, ctx), J = ev.sk.J; const hz = (J.heelR[2] + J.heelL[2]) / 2, fz = (J.ballFR[2] + J.ballFL[2]) / 2; return { f: (m.com[2] - hz) / ((fz - hz) || 1e-3) * 100, com: m.com }; } catch (e) { return null; } }
+function balPhase(F, i, ctx) { const ev = evalForm(F, phaseTimes(F)[i], ctx); const b = balFrac(ev, ctx); return b ? b.f : null; }
+function balSetPose_unused(ph, ctx, base, d) { const p = ph.pose; p.trunkFlex = base.tr + d[2]; const a = { knR: base.knR + d[0], knL: base.knL + d[0], hpFR: base.hpR + d[1], hpFL: base.hpL + d[1] };
+  if (!ph.plant) { Object.assign(p, a); return; } const D = ctx.dims, q = JSON.parse(JSON.stringify(p)); q.pelvDrop = q.pelvDrop || 0; q.pelvZ = q.pelvZ || 0;
+  const cost = x => { const r = plantSolve(fillPose(JSON.parse(JSON.stringify(x)), ctx.posture, D), D); let c = 0; for (const k in a) c += ((r[k] - a[k]) / 10) ** 2; return c; };
+  coordDescent(q, ['pelvDrop', 'pelvZ'], cost, [8, 4, 2, 1, 0.5], 3); p.pelvDrop = Math.round(q.pelvDrop * 10) / 10; p.pelvZ = Math.round(q.pelvZ * 10) / 10; syncPlantAngles(ph, ctx); }
+function balanceFix(F, ctx, opt = {}) { const lo = opt.lo || 40, hi = opt.hi || 60, out = [];
+  F.phases.forEach((ph, i) => { if (!ph.plant || (+ph.pose.jump || 0) > 0.5) return; const f0 = balPhase(F, i, ctx); if (f0 == null || (f0 >= lo && f0 <= hi)) return;
+    const save = JSON.parse(JSON.stringify(ph.pose)), D = ctx.dims; const ang = p => { const r = plantSolve(fillPose(JSON.parse(JSON.stringify(p)), ctx.posture, D), D); return [(r.knR + r.knL) / 2, (r.hpFR + r.hpFL) / 2]; };
+    const a0 = ang(save), base = { z: +save.pelvZ || 0, dr: +save.pelvDrop || 0, tr: +save.trunkFlex || 0 };
+    const put = d => { ph.pose = JSON.parse(JSON.stringify(save)); ph.pose.pelvZ = base.z + d[0]; ph.pose.pelvDrop = base.dr + d[1]; ph.pose.trunkFlex = base.tr + d[2]; syncPlantAngles(ph, ctx); };
+    /* kalça öne/arkaya (cm), kalça aşağı/yukarı (cm), gövde eğimi (°): ağırlık ayak ortasına gelirken diz ve kalça açısı olabildiğince korunur */
+    const J = d => { put(d); const f = balPhase(F, i, ctx); const a = ang(ph.pose); return (f == null ? 99 : ((f - 50) / 6) ** 2) + ((a[0] - a0[0]) / 8) ** 2 + ((a[1] - a0[1]) / 8) ** 2 + (d[2] / 6) ** 2 + (d[0] / 15) ** 2; };
+    let d = [0, 0, 0], best = J(d);
+    for (const st of [6, 3, 1.5, 0.75]) { let imp = true, n = 0; while (imp && n++ < 8) { imp = false; for (let k = 0; k < 3; k++) for (const sg of [1, -1]) { const t = d.slice(); t[k] += sg * st; if (Math.abs(t[2]) > 15 || Math.abs(t[1]) > 15 || Math.abs(t[0]) > 30) continue; const c = J(t); if (c < best - 1e-4) { best = c; d = t; imp = true; } } } }
+    put(d); const f1 = balPhase(F, i, ctx), a1 = ang(ph.pose);
+    out.push({ name: ph.name, f0: Math.round(f0), f1: Math.round(f1), kn: [Math.round(a0[0]), Math.round(a1[0])], hp: [Math.round(a0[1]), Math.round(a1[1])], dTr: Math.round(d[2]), dZ: Math.round(d[0]) }); });
+  return out; }
+function idealBalBad(s, ctx) { try { const F = s.ideal; if (!F) return []; const key = JSON.stringify(F.phases.map(q => q.pose)).length + ':' + (s.idealV || 0) + ':' + F.phases.length; if (s._balK === key) return s._balB || [];
+    const bad = []; F.phases.forEach((ph, i) => { if (!ph.plant || (+ph.pose.jump || 0) > 0.5) return; const f = balPhase(F, i, ctx || getCtx()); if (f != null && (f < 30 || f > 72)) bad.push({ name: ph.name, f: Math.round(f) }); });
+    Object.defineProperty(s, '_balK', { value: key, writable: true, enumerable: false, configurable: true }); Object.defineProperty(s, '_balB', { value: bad, writable: true, enumerable: false, configurable: true }); return bad; } catch (e) { return []; } }
+function idealBalanceNow() { const s = session(), ctx = getCtx(); if (!s || !s.ideal) return; s.idealPrevBal = JSON.parse(JSON.stringify(s.ideal)); const r = balanceFix(s.ideal, ctx); s._balK = null;
+  try { Store.touch('session', s); } catch (e) { } bump(); persist(); try { refreshTab(); } catch (e) { }
+  toast(r.length ? '⚖ İdeal dengelendi: ' + r.map(x => `${x.name} ${x.f0}→${x.f1}`).join(' · ') : '⚖ İdealin dengesi zaten doğru.', 6000); }
+/* varsayılan ideal her oluşturulduğunda dengeli */
+if (typeof defaultIdealShot === 'function') { const _disB = defaultIdealShot; defaultIdealShot = function (ctx) { const F = _disB.apply(this, arguments); try { balanceFix(F, ctx); } catch (e) { console.warn('denge', e); } return F; }; }
+/* kayıtlı oturumlar: idealV 6 (Dip v5'ten sonra) */
+function idealUpgradeV6() { let n = 0; for (const p of APP.data.players) { const dims = computeDims(p.profile, p.posture), sd = p.profile.sutEli === 'L' ? 'L' : 'R'; const ctx = { dims, posture: p.posture, shootSide: sd, eyeSide: (p.profile.basinGoz === 'R' || p.profile.basinGoz === 'L') ? p.profile.basinGoz : sd, dist: 4.225, rimX: 0 };
+    for (const s of p.sessions || []) { if ((s.module || 'sut') !== 'sut' || !s.ideal || s.idealV >= 6) continue; try { if (!(s.idealV >= 5)) { idealToV5(s.ideal, ctx); } s.idealPrev6 = JSON.parse(JSON.stringify(s.ideal)); s.idealBalLog = balanceFix(s.ideal, ctx); s.idealV = 6; n++; try { Store.touch('session', s); } catch (e) { } } catch (e) { console.warn('ideal v6', e); } } }
+  if (n) { persist(); try { bump(); } catch (e) { } } return n; }
+setTimeout(() => { try { const n = idealUpgradeV6(); if (n) { APP.dirty = true; try { refreshTab(); } catch (e) { } toast(`⚖ İdealin dengesi düzeltildi (${n} oturum): ayaklar yerdeyken ağırlık artık ayak ortasında.`, 6000); } } catch (e) { console.warn('v9.31 göç', e); } }, 2600);
+/* menü: İdeal → ⚖ İdeali dengele (+ dengesizse uyarı) */
+if (typeof navTree === 'function') { const _ntB = navTree; navTree = function () { const T = _ntB(); try { const g = T.find(x => x.k === 'ref'); if (g && !g.items.some(i => i.id === 'ref.bal')) { const bad = idealBalBad(session()); g.items.splice(4, 0, { id: 'ref.bal', t: '⚖ İdeali dengele' + (bad.length ? ' · ⚠ ' + bad.map(b => b.name).join(', ') : ' · ağırlık ayak ortasında ✓'), go: { fn: idealBalanceNow } }); } } catch (e) { } return T; }; }
+/* Kare Kare ve rapor: ağırlık merkezinin yere düşen noktası (sporcu beyaz, ideal yeşil) */
+function balPlumb(g, cam, ev, ctx, col, L, tag) { const b = balFrac(ev, ctx); if (!b) return; const c = b.com, J = ev.sk.J; const fy = Math.min(J.heelR[1], J.heelL[1], J.ballFR[1], J.ballFL[1]);
+  const a = cam.proj(c), f = cam.proj([c[0], fy, c[2]]); if (!(a[2] > 0.1 && f[2] > 0.1)) return; g.save(); g.setLineDash([4 * L, 3 * L]); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 2.6 * L; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(f[0], f[1]); g.stroke(); g.strokeStyle = col; g.lineWidth = 1.2 * L; g.stroke(); g.setLineDash([]);
+  g.fillStyle = col; g.beginPath(); g.arc(a[0], a[1], 3.2 * L, 0, 7); g.fill(); g.beginPath(); g.moveTo(f[0] - 6 * L, f[1]); g.lineTo(f[0] + 6 * L, f[1]); g.lineWidth = 2 * L; g.strokeStyle = col; g.stroke();
+  if (tag) { g.font = `700 ${Math.round(9 * L)}px Barlow, Arial`; g.fillText(tag + ' ' + Math.round(b.f) + '%', f[0] + 8 * L, f[1] - 3 * L); } g.restore(); }
+if (typeof frDrawOverlay === 'function') { const _fdoB = frDrawOverlay; frDrawOverlay = function (g, it, s, ctx, opt) { const r = _fdoB.apply(this, arguments); try { if (it.extra || (opt && opt.noBal)) return r; const c = frCalibFor(s, it); if (!c) return r; const pr = frPair(s, it.name, ctx); if (!pr || !pr.evA) return r;
+    const ph = s.cur.phases[pr.i]; if (!ph || !ph.plant) return r; const L = Math.max(1, c.h / 520); g.save(); g.scale(it.w / c.w, it.h / c.h); const cam = new Camera(c.cam); cam.setup(c.w, c.h); balPlumb(g, cam, pr.evA, ctx, 'rgba(255,255,255,.95)', L, 'ağırlık');
+    if (pr.evB) { const C = new Camera(Object.assign({}, c.cam, { target: vsub(c.cam.target, pr.shift) })); C.setup(c.w, c.h); balPlumb(g, C, pr.evB, ctx, 'rgba(90,230,150,.95)', L, 'ideal'); } g.restore(); } catch (e) { console.warn('denge çizgisi', e); } return r; }; }
+if (typeof idealSameAngle === 'function') { const _isaB = idealSameAngle; idealSameAngle = function (s, name, W, opt = {}) { const out = _isaB.apply(this, arguments); try { if (!out) return out; const it = (FR.cache[s.id] || []).find(x => x.name === name && x.img); const c = it && frCalibFor(s, it); const ctx = getCtx(); const pr = c && frPair(s, name, ctx); if (!pr || !pr.evB) return out; const ph = s.cur.phases[pr.i]; if (!ph || !ph.plant) return out;
+    const b = opt.crop || (opt.full ? { x0: 0, y0: 0, x1: it.w, y1: it.h } : cardBox(s, it)) || { x0: 0, y0: 0, x1: it.w, y1: it.h }; const k = out.width / (b.x1 - b.x0); const g = out.getContext('2d'); g.save(); g.scale(k, k); g.translate(-b.x0, -b.y0); g.scale(it.w / c.w, it.h / c.h);
+    const C = new Camera(Object.assign({}, c.cam, { target: vsub(c.cam.target, pr.shift) })); C.setup(c.w, c.h); balPlumb(g, C, pr.evB, ctx, 'rgba(90,230,150,.95)', Math.max(1, c.h / 520), 'ideal ağırlık'); g.restore(); } catch (e) { console.warn(e); } return out; }; }
 
 
 </script>
