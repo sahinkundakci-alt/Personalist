@@ -3643,7 +3643,7 @@ function playerTab() {
     const m = mus[k] || {}; const d = m.R != null && m.L != null ? Math.abs(m.R - m.L) : null;
     return `<tr><td>${MUSCLE_NAMES[k]}</td><td><input type="number" data-mus="${k}" data-side="L" value="${m.L ?? ''}" placeholder="—"></td><td><input type="number" data-mus="${k}" data-side="R" value="${m.R ?? ''}" placeholder="—"></td><td class="${d == null ? '' : d >= 8 ? 'lv-bad' : d >= 4 ? 'lv-warn' : 'lv-ok'}">${d == null ? '—' : 'Δ%' + d}</td></tr>`;
   }).join('');
-  const sess = p.sessions.map(s => `<div class="ph ${s.id === session().id ? 'on' : ''}" data-act="selSess" data-id="${s.id}"><span class="n">${p.sessions.indexOf(s) + 1}</span><span><span class="nm">${esc(s.label)}</span><br><span class="meta">${esc(s.date)} · ${esc((MODULES[s.module] || MODULES.sut).name)}${s.score != null ? ' · skor %' + s.score : ''}</span></span><span class="acts"><button class="btn sm dn" data-act="delSess" data-id="${s.id}">Sil</button></span></div>`).join('');
+  const sess = p.sessions.map(s => `<div class="ph ${s.id === session().id ? 'on' : ''}" data-act="selSess" data-id="${s.id}"><span class="n">${p.sessions.indexOf(s) + 1}</span><span><span class="nm">${esc(s.label)}</span><br><span class="meta">${esc(s.date)} · ${esc((MODULES[s.module] || MODULES.sut).name)}${s.score != null ? ' · skor %' + s.score : ''}</span></span><span class="acts"><button class="btn sm" data-sessmove="${s.id}">Taşı</button><button class="btn sm dn" data-act="delSess" data-id="${s.id}">Sil</button></span></div>`).join('');
   return `
 <div class="card"><h3>Oyuncu Profili<span class="r"><button class="btn sm" data-act="addPlayer">＋ Oyuncu</button><button class="btn sm dn" data-act="delPlayer">Sil</button></span></h3>
  <div class="grid2">${fld('Ad Soyad', 'data-pp="name"', p.name, 'text')}${fld('Doğum', 'data-pp="birth"', p.birth, 'text')}
@@ -13277,7 +13277,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.39';
+const APP_VER = '9.40';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -17722,6 +17722,112 @@ if (typeof frUI === 'function') { const _fuG = frUI; frUI = function () { _fuG.a
   if (!LEARND[s.id]) { const L = learnSuggest(s); if (L.length) h += `<button class="btn sm cy" data-lrnopen>🧠 Öğrenilen düzeltme (${L.length})</button>`; } const sp = T.querySelector('.spacer'); if (sp) sp.insertAdjacentHTML('beforebegin', h); else T.insertAdjacentHTML('beforeend', h);
   if (!c && !CONFB[s.id]) { CONFB[s.id] = true; confCompute(s, getCtx()).then(() => { CONFB[s.id] = false; const b = T.querySelector('[data-cfopen]'); const c2 = CONFM[s.id]; if (b && c2) b.innerHTML = `🚦 <b style="color:#3ccf7a">${c2.ok}</b>·<b style="color:#ffd43b">${c2.warn}</b>·<b style="color:#ff5f57">${c2.bad}</b>`; }).catch(() => { CONFB[s.id] = false; }); } } catch (e) { } }; }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-cfopen],[data-lrnopen]'); if (!b) return; e.stopPropagation(); if (b.dataset.cfopen != null) confOpen(); else learnOpen(); }, true);
+
+/* ===== v9.40 Tespit dili: belgesel aşağıdan yukarıya (kuvvetin yolu) · kök neden · raporlarda drill yok · oturumu başka oyuncuya taşı =====
+   · Belgesel: yeni giriş + kök neden tanımı; Bölüm 3 "Aşağıdan yukarıya": ayaklar → dizler → kalça/gövde → omuz/dirsek → bilek/parmak → top/çember → ritim → iniş.
+     Her durak: ne görüyoruz · neden · etkisi (⚖ Denge / 💪 Kuvvet / 🎯 Teknik) · kök neden. Sonda "Kök neden haritası" kartı.
+   · Raporlar (koç / sporcu / veli / özet / sunum): drill, çalışma, komut, aksiyon planı çıkarılır; "Kök neden haritası" eklenir. Program tespit eder, çalışmayı antrenör planlar. */
+const KN_REG = [
+  { id: 'ayak', t: 'Zemin ve ayaklar', tag: '⚖ Denge', keys: ['stance', 'stagger', 'toeS', 'comZ', 'weightR', 'heelS', 'load'] },
+  { id: 'diz', t: 'Dizler', tag: '💪 Kuvvet', keys: ['kneeS', 'kneeG'] },
+  { id: 'govde', t: 'Kalça ve gövde', tag: '⚖ Denge', keys: ['hipFlex', 'trunkLean', 'plvDropM', 'hipLine', 'hsSep', 'lordosis', 'kyphosis', 'headFwd'] },
+  { id: 'tutus', t: 'Tutuş', tag: '🎯 Teknik', keys: [] },
+  { id: 'kol', t: 'Omuz ve dirsek', tag: '🎯 Teknik', keys: ['shElev', 'elbowAng', 'flare', 'elbowAlign', 'acrDiff', 'shLine', 'shRise', 'ballX', 'ballY', 'ballZ'] },
+  { id: 'el', t: 'Bilek ve parmaklar', tag: '🎯 Teknik', keys: ['wrist', 'pron'] },
+  { id: 'top', t: 'Top ve çember', tag: '🎯 Teknik', keys: null },
+  { id: 'ritim', t: 'Ritim ve sıçrama', tag: '💪 Kuvvet', keys: ['jump'] },
+  { id: 'inis', t: 'İniş', tag: '⚖ Denge', keys: null }];
+const KN_UP = { top: ['el', 'kol', 'tutus', 'diz'], el: ['kol', 'tutus'], kol: ['tutus', 'govde'], govde: ['ayak'], diz: ['ayak'], ritim: ['diz'], inis: ['govde', 'ayak'], ayak: [], tutus: [] };
+const KN_TAG = (k, def) => ['kneeS', 'kneeG', 'hipFlex', 'jump', 'load', 'heelS'].includes(k) ? '💪 Kuvvet' : ['stance', 'stagger', 'comZ', 'weightR', 'trunkLean', 'headFwd', 'plvDropM', 'toeS'].includes(k) ? '⚖ Denge' : METRIC_BY[k] || (REL_METRICS || []).some(m => m.k === k) ? '🎯 Teknik' : def || '🎯 Teknik';
+const knLab = r => String(r.label || '').replace(/\s*\(.*?\)/g, '').trim();
+const knUp1 = t => String(t || '').replace(/^./, c => c.toLocaleUpperCase('tr-TR'));
+function knExplain(r) { let ex = ''; try { ex = explain(r.k, r.diff, r.a, r.b) || ''; } catch (e) { } const sp = filmSplit(ex); return { what: (sp[0] || '').replace(/[.\s]*$/, ''), why: (sp[1] || '').replace(/[.\s]*$/, '') }; }
+function rootCause(s, ctx, an) { s = s || session(); ctx = ctx || getCtx(); an = an || fullAnalysis(s.cur, s.ideal, ctx); const A = s.cur, tA = phaseTimes(A), ri = releaseIndex(A);
+  const sev = r => Math.abs(r.diff) / Math.max(0.01, thresholds(r.u)[1]); const relK = new Set((REL_METRICS || []).map(m => m.k)), landK = new Set((typeof LAND_METRICS !== 'undefined' ? LAND_METRICS : []).map(m => m.k));
+  const cand = []; for (const a of an.anchors) for (const r of a.rows) cand.push({ r, ph: a.name, ta: a.ta, tb: a.tb });
+  const relPh = A.phases[ri] || A.phases[A.phases.length - 1]; for (const r of an.rel || []) cand.push({ r, ph: relPh.name, ta: tA[ri] || 0, tb: null });
+  const lastI = A.phases.length - 1; for (const r of an.land || []) cand.push({ r, ph: A.phases[lastI].name, ta: tA[lastI] || 0, tb: null });
+  const out = {}; for (const R of KN_REG) { let L;
+    if (R.id === 'top') L = cand.filter(c => relK.has(c.r.k)); else if (R.id === 'inis') L = cand.filter(c => landK.has(c.r.k));
+    else if (R.id === 'tutus') { const f = A.phases[0] && A.phases[0].name; L = cand.filter(c => c.ph === f && ['ballX', 'elbowAlign'].includes(c.r.k)); }
+    else L = cand.filter(c => R.keys.includes(c.r.k) && !(R.id === 'kol' && c.ph === (A.phases[0] || {}).name && ['ballX', 'elbowAlign'].includes(c.r.k)));
+    if (!L.length) continue; const best = L.slice().sort((x, y) => sev(y.r) - sev(x.r))[0]; out[R.id] = Object.assign({ R, bad: best.r.level !== 'ok' }, best); }
+  /* tutuş: ilk evrede avuç teması da tutuş bulgusu */ try { const c0 = A.phases[0] && A.phases[0].contact && A.phases[0].contact.S; if (c0 && c0.where === 'avuçta' && !(out.tutus && out.tutus.bad)) out.tutus = { R: KN_REG[3], bad: true, r: { k: 'contact', label: 'Top avuçta', level: 'warn', diff: 0, a: c0.palmGap || 0, b: 1.5, u: 'cm' }, ph: A.phases[0].name, ta: tA[0] || 0, txt: 'top avuca oturuyor, avuç boşluğu kapanmış' }; } catch (e) { }
+  if (an.rhythm && Math.abs(an.rhythm.diffPct) > 15) { const r = { k: 'rhythm', label: 'Bırakış zamanı', level: Math.abs(an.rhythm.diffPct) > 30 ? 'bad' : 'warn', diff: an.rhythm.diffPct, a: an.rhythm.a, b: an.rhythm.b, u: 'ms' }; if (!out.ritim || !out.ritim.bad) out.ritim = { R: KN_REG[7], bad: true, r, ph: relPh.name, ta: tA[ri] || 0, txt: `bırakış idealden %${Math.round(Math.abs(an.rhythm.diffPct))} ${an.rhythm.diffPct > 0 ? 'geç' : 'erken'}` }; }
+  const deep = (id, seen) => { seen = seen || new Set([id]); for (const u of KN_UP[id] || []) if (out[u] && out[u].bad && !seen.has(u)) { seen.add(u); const d = deep(u, seen); return [id].concat(d); } return [id]; };
+  for (const id in out) { if (!out[id].bad) continue; const ch = deep(id); out[id].chain = ch.slice().reverse(); out[id].root = ch[ch.length - 1]; }
+  return out; }
+const knDesc = x => x.txt || knExplain(x.r).what || `${knLab(x.r)} idealden farklı`;
+function rootChains(K) { const seen = new Set(), L = []; for (const R of KN_REG) { const x = K[R.id]; if (!x || !x.bad || !x.chain || x.chain.length < 2) continue; const key = x.chain.join('>'); if ([...seen].some(k => k.endsWith(key) || k.includes(key))) continue; seen.add(key); L.push(x.chain); }
+  return L.filter(c => !L.some(d => d !== c && d.join('>').includes(c.join('>')))); }
+const knName = id => (KN_REG.find(R => R.id === id) || {}).t || id;
+/* ---------- belgesel ---------- */
+{ const _diK = docItems; docItems = function (D) { const out = _diK.apply(this, arguments); try { const nm = D.p.name || 'Oyuncu'; const say = (D.s.film && D.s.film.say) || {};
+    const set = (key, lab, def, at) => { let it = out.find(x => x.key === key); if (!it) { it = { key, lab }; if (at != null) out.splice(at, 0, it); else out.push(it); } it.lab = lab; it.def = def; it.text = say[key] != null ? String(say[key]) : def; return it; };
+    set('intro', 'Açılış', `${nm}'nin şutunu denge, kuvvet ve teknik üzerinden inceleyeceğiz. İyi bir şut, ayaklardan başlayıp parmak uçlarına, oradan topun çembere ulaşmasına kadar devam eden bir süreçtir. Şutu, kuvvetin izlediği yolu takip ederek aşağıdan yukarıya inceleyeceğiz.`);
+    set('ch2', 'Bölüm 2 · Oyuncu', `İkinci bölüm: ${docFirst(D.p)}. Şutu evre evre izleyelim.`);
+    for (const it of out) if (/^a:/.test(it.key) && say[it.key] == null) { const a = D.anchors.find(q => 'a:' + q.name === it.key); const r = a && a.show; it.def = it.text = r && r.level !== 'ok' ? `${a.name}. ${knUp1(knLab(r).toLocaleLowerCase('tr-TR'))} idealden farklı.` : `${a ? a.name : ''}. İdeale yakın.`; }
+    const bi = out.findIndex(x => x.key === 'board'); const K = D._kn || (D._kn = rootCause(D.s, D.ctx)); const add = []; let n = 0;
+    add.push(['ch3', 'Bölüm 3 · Aşağıdan yukarıya', 'Üçüncü bölüm: şutu kuvvetin yolunda, aşağıdan yukarıya inceleyeceğiz. Hatalı olduğunu düşündüğümüz herhangi bir hareketin nedeni, belki de çok öncesindeki bir durumdan gelir. Buna kök neden diyeceğiz.']);
+    for (const R of KN_REG) { const x = K[R.id]; if (!x) continue; n++; const r = x.r; const ex = knExplain(r);
+      const num = r.k === 'contact' || r.k === 'rhythm' ? '' : ` ${knUp1(knLab(r).toLocaleLowerCase('tr-TR'))} ${docNum(r.a, r.u)}, idealde ${docNum(r.b, r.u)}.`;
+      const rt = x.bad && x.root && x.root !== R.id ? ` Bunun kök nedeni ${knName(x.root).toLocaleLowerCase('tr-TR')}: ${knDesc(K[x.root]).toLocaleLowerCase('tr-TR')}.` : x.bad && R.id !== 'ayak' && (KN_UP[R.id] || []).length ? ' Bu bulgunun kaynağı bu bölgenin kendisi.' : '';
+      const def = x.bad ? `${R.t}.${num} ${x.txt ? knUp1(x.txt) + '.' : ex.why ? knUp1(ex.why) + '.' : ''}${rt}`.replace(/\s+/g, ' ').trim() : `${R.t}. İdeale yakın; kuvvet bu bölümden kayıpsız geçiyor.`;
+      add.push(['d:' + R.id, `Durak ${n} · ${R.t}`, def]); }
+    const ch = rootChains(K); add.push(['map', 'Kök neden haritası', ch.length ? 'Kök neden haritası. ' + ch.map(c => c.map(knName).join(', oradan ')).join('. ') + '.' : 'Kök neden haritası. Belirgin bir zincir yok; bulgular kendi bölgelerinde.']);
+    add.forEach(([k, l, d], i) => set(k, l, d, (bi < 0 ? out.length : bi) + i));
+  } catch (e) { console.warn('belgesel dili', e); } return out; }; }
+{ const _fdaK = filmDocApply; filmDocApply = function (D, segs) { const r = _fdaK.apply(this, arguments); try { const items = docItems(D), txt = k => (items.find(x => x.key === k) || {}).text || ''; const K = D._kn || (D._kn = rootCause(D.s, D.ctx));
+    const zoomed = (c, f) => Object.assign({}, c, { dist: c.dist * f, target: c.target.slice() }); const ins = [];
+    ins.push({ k: 'card', d: 3.2, t0: 0, dark: true, cont: true, to: filmCamFull(D), cps: 22, w: 10, say: txt('ch3'), sayKey: 'ch3', lines: [{ t: 'BÖLÜM 3', c: 'n' }, { t: 'AŞAĞIDAN YUKARIYA', c: 'h' }, { t: 'Kuvvetin yolu · kök neden', c: 'b' }] });
+    let n = 0; for (const R of KN_REG) { const x = K[R.id]; if (!x) continue; n++; const rr = x.r; const ev = evalForm(D.A, x.ta, D.ctx); const fc = filmCamFor(D, { name: x.ph, rows: rr.joint ? [rr] : [], long: true }, ev);
+      const L = [{ t: `${n}. DURAK · ${filmUp(R.t)}`, c: 'n' }, { t: x.bad ? knUp1(knDesc(x)) : 'İdeale yakın', c: x.bad ? 'h' : 'g' }, { t: `${x.bad && R.id !== "inis" ? KN_TAG(rr.k, R.tag) : R.tag} · ${x.ph}${x.bad && x.root && x.root !== R.id ? ' · kök neden: ' + knName(x.root) : ''}`, c: 'b' }];
+      const nch = L.reduce((m, q) => m + q.t.length, 0); const d = Math.max(3.2, nch / 26 + 1.4);
+      ins.push({ k: 'freeze', d, t0: x.ta, tb: x.tb, A: zoomed(fc.cam, 1.1), B: fc.cam, level: rr.level, focus: fc.pos, rows: rr.joint ? [rr] : [], lines: L, cps: 18, w: x.bad ? 5 : 9, yawEnd: fc.cam.yaw, ring: x.bad, say: txt('d:' + R.id), sayKey: 'd:' + R.id, kn: R.id }); }
+    const ch = rootChains(K); const ML = [{ t: 'KÖK NEDEN HARİTASI', c: 'h' }].concat(ch.length ? ch.slice(0, 4).map(c => ({ t: c.map(knName).join('  →  '), c: 'n' })) : [{ t: 'Belirgin zincir yok', c: 'n' }]);
+    ins.push({ k: 'card', d: Math.max(3.4, ML.length * 1.3 + 1.6), t0: D.durA, dark: true, cont: true, to: filmCamFull(D), cps: 20, w: 8, say: txt('map'), sayKey: 'map', lines: ML });
+    const bi = segs.findIndex(x => x.k === 'board'); segs.splice(bi < 0 ? segs.length : bi, 0, ...ins);
+    const bd = segs.find(x => x.k === 'board'); if (bd) { bd.say = txt('board'); bd.sayKey = 'board'; }
+  } catch (e) { console.warn('belgesel bölüm 3', e); } return r; }; }
+/* ---------- raporlar: drill / çalışma / komut / plan çıkar, kök neden haritası ekle ---------- */
+function stripDrillsDom(root) { if (!root || !root.querySelectorAll) return;
+  root.querySelectorAll('ol.plan').forEach(o => { const pv = o.previousElementSibling; if (pv && /çalışma|plan|blok|drill/i.test(pv.textContent) && pv.textContent.length < 160) pv.remove(); o.remove(); });
+  root.querySelectorAll('.drl, .cue, p.axn + .drl').forEach(e => e.remove());
+  root.querySelectorAll('p, li, div.note, span.note').forEach(e => { const t = e.textContent.trim(); if (/^(Drill|Çalışma\s*:|Komut\s*:|Drill basamakları|Bir üst basamağa geçiş)/i.test(t)) { const nx = e.nextElementSibling; if (/^Drill basamakları/i.test(t) && nx && /^(OL|UL)$/.test(nx.tagName)) nx.remove(); e.remove(); } });
+  root.querySelectorAll('h1,h2,h3,h4,.h,.ttl,b,strong').forEach(h => { const t = h.textContent.trim(); if (/^Aksiyon Planı/i.test(t)) { const c = h.closest('.card,section,.sec'); (c || h).remove(); } else if (/&\s*Çalışmalar$|ve Çalışmalar$/.test(t)) h.textContent = t.replace(/\s*(&|ve)\s*Çalışmalar$/, ''); });
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const L = []; while (w.nextNode()) L.push(w.currentNode);
+  for (const n of L) { const v = n.nodeValue; if (!/Drill|Çalışma:|antrenman önerisi/i.test(v)) continue; n.nodeValue = v.replace(/\s*(Drill\b|Çalışma:)[\s\S]*$/, '').replace(/\s*\(\d+\s*[×x]\s*\d+\)/g, ''); } }
+function stripDrillsHTML(h) { if (typeof h !== 'string' || !/Drill|drl|class="plan"|Çalışma|Komut|Aksiyon Planı|class="cue"/.test(h)) return h; try {
+    if (/<html[\s>]/i.test(h)) { const doc = new DOMParser().parseFromString(h, 'text/html'); stripDrillsDom(doc.body); const dt = /^\s*<!DOCTYPE/i.test(h) ? '<!DOCTYPE html>' : ''; return dt + doc.documentElement.outerHTML; }
+    const t = document.createElement('template'); t.innerHTML = h; stripDrillsDom(t.content); return t.innerHTML; } catch (e) { console.warn('drill temizliği', e); return h; } }
+function kokNedenHTML(s, level) { try { const K = rootCause(s); const ch = rootChains(K); const bads = KN_REG.filter(R => K[R.id] && K[R.id].bad);
+    const rows = bads.map(R => { const x = K[R.id]; return `<tr><td>${esc(R.t)}</td><td>${esc(knUp1(knDesc(x)))}</td><td>${esc(x.ph)}</td><td>${x.root && x.root !== R.id ? '<b>' + esc(knName(x.root)) + '</b>' : 'kendisi'}</td></tr>`; }).join('');
+    return `<div class="sec kn-map" style="margin:14px 0;padding:12px 14px;border:1px solid #d9d4c7;border-radius:10px;page-break-inside:avoid"><h3 style="margin:0 0 6px">Kök neden haritası</h3><p style="margin:0 0 8px;font-size:13px">Hatalı olduğunu düşündüğümüz bir hareketin nedeni, çoğu zaman daha öncesindeki ya da aşağıdaki bir durumdan gelir; buna kök neden diyoruz. Kuvvetin yolu aşağıdan yukarıya izlendi. Bu rapor tespittir; çalışma planı antrenöre aittir.</p>
+      ${ch.length ? `<p style="margin:0 0 8px;font-size:14px">${ch.map(c => '<b>' + c.map(id => esc(knName(id))).join(' → ') + '</b>').join('<br>')}</p>` : '<p style="font-size:13px">Belirgin bir kök neden zinciri yok; bulgular kendi bölgelerinde.</p>'}
+      ${rows && level !== 'veli' ? `<table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="text-align:left"><th>Bölge</th><th>Bulgu</th><th>Evre</th><th>Kök neden</th></tr>${rows}</table>` : ''}</div>`; } catch (e) { console.warn('kök neden', e); return ''; } }
+const knInsert = (h, add) => { if (typeof h !== 'string' || !add) return h; const i = h.lastIndexOf('</body>'); return i >= 0 ? h.slice(0, i) + add + h.slice(i) : h + add; };
+if (typeof presentHTML === 'function') { const _pHK = presentHTML; presentHTML = function (mode) { const h = _pHK.apply(this, arguments); return mode === 'rehber' ? h : knInsert(stripDrillsHTML(h), kokNedenHTML(session(), mode)); }; }
+if (typeof buildReport === 'function') { const _bRK = buildReport; buildReport = function (level) { const fin = h => level === 'rehber' ? h : knInsert(stripDrillsHTML(h), kokNedenHTML(session(), level)); const h = _bRK.apply(this, arguments); return h && typeof h.then === 'function' ? h.then(fin) : fin(h); }; }
+if (typeof handErrorsHTML === 'function') { const _hEK = handErrorsHTML; handErrorsHTML = function () { return stripDrillsHTML(_hEK.apply(this, arguments)); }; }
+if (typeof obsReportHTML === 'function') { const _oRK = obsReportHTML; obsReportHTML = function () { return stripDrillsHTML(_oRK.apply(this, arguments)); }; }
+if (typeof buildOzetReport === 'function') { const _bOK = buildOzetReport; buildOzetReport = function () { return stripDrillsHTML(_bOK.apply(this, arguments)); }; }
+if (typeof reportTab === 'function') { const _rTK = reportTab; reportTab = function () { return stripDrillsHTML(_rTK.apply(this, arguments)); }; }
+/* ---------- oturumu başka oyuncuya taşı ---------- */
+function sessMoveOpen(sid) { const src = APP.data.players.find(p => (p.sessions || []).some(s => s.id === sid)); if (!src) return; const s = src.sessions.find(x => x.id === sid); const others = APP.data.players.filter(p => p !== src);
+  openModal('Oturumu taşı', `<p class="note">"${esc(s.label || 'Oturum')}" oturumu <b>${esc(src.name || 'oyuncu')}</b> kaydında. Kareler, videolar ve ölçümler oturumla birlikte taşınır.</p>
+    <label class="note">Hedef</label><select id="smTo" style="width:100%;margin:4px 0 8px">${others.map(p => `<option value="${p.id}">${esc(p.name || 'Oyuncu')}</option>`).join('')}<option value="__new">＋ Yeni oyuncu…</option></select>
+    <input id="smName" placeholder="Yeni oyuncunun adı" style="width:100%;display:${others.length ? 'none' : 'block'};margin-bottom:8px">
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="smProf" ${src.sessions.length === 1 ? 'checked' : ''}> Boy, kilo, postür ve beden ölçülerini de taşı</label>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="smDel" ${src.sessions.length === 1 ? 'checked' : ''}> ${esc(src.name || 'Oyuncu')} kaydı boş kalırsa sil</label>`, '<button class="btn" onclick="closeModal()">Vazgeç</button><button class="btn pri" id="smOk">Taşı</button>');
+  const M = document.getElementById('modal'); const sel = M.querySelector('#smTo'); if (!others.length) sel.value = '__new'; sel.addEventListener('change', () => { M.querySelector('#smName').style.display = sel.value === '__new' ? 'block' : 'none'; });
+  M.querySelector('#smOk').addEventListener('click', () => { let dst; if (sel.value === '__new') { const nm = (M.querySelector('#smName').value || '').trim(); if (!nm) { toast('Yeni oyuncunun adını yaz.'); return; } dst = newPlayer(nm, deep(src.profile || {}), {}); dst.sessions = []; APP.data.players.push(dst); } else dst = APP.data.players.find(p => p.id === sel.value);
+    if (!dst) return; src.sessions = src.sessions.filter(x => x !== s); dst.sessions = dst.sessions || []; dst.sessions.push(s);
+    const mv = (src.measurements || []).filter(m => m.handSid === sid || m.sid === sid); if (mv.length) { src.measurements = src.measurements.filter(m => !mv.includes(m)); dst.measurements = (dst.measurements || []).concat(mv); }
+    if (M.querySelector('#smProf').checked) { dst.profile = Object.assign(dst.profile || {}, deep(src.profile || {})); if (src.posture) dst.posture = deep(src.posture); if (!dst.birth && src.birth) dst.birth = src.birth; }
+    const del = M.querySelector('#smDel').checked && !src.sessions.length; if (!src.sessions.length && !del) newSession(src, null);
+    if (del) { APP.data.players = APP.data.players.filter(x => x !== src); try { Store.remove('player', src); } catch (e) { } } else Store.touch('player', src); Store.touch('player', dst);
+    APP.cur.pid = dst.id; closeModal(); bump(); selectSession(s.id); toast(`Oturum ${esc(dst.name || 'oyuncu')} kaydına taşındı${del ? '; boş kalan kayıt silindi' : ''}.`, 4500); }); }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-sessmove]'); if (b) { e.stopPropagation(); e.preventDefault(); sessMoveOpen(b.dataset.sessmove); } }, true);
 
 
 </script>
