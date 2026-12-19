@@ -13277,7 +13277,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.40';
+const APP_VER = '9.41';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -17828,6 +17828,17 @@ function sessMoveOpen(sid) { const src = APP.data.players.find(p => (p.sessions 
     if (del) { APP.data.players = APP.data.players.filter(x => x !== src); try { Store.remove('player', src); } catch (e) { } } else Store.touch('player', src); Store.touch('player', dst);
     APP.cur.pid = dst.id; closeModal(); bump(); selectSession(s.id); toast(`Oturum ${esc(dst.name || 'oyuncu')} kaydına taşındı${del ? '; boş kalan kayıt silindi' : ''}.`, 4500); }); }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-sessmove]'); if (b) { e.stopPropagation(); e.preventDefault(); sessMoveOpen(b.dataset.sessmove); } }, true);
+/* ---------- giriş paragrafı (belgesel + özet rapor ortak) ---------- */
+function trGen(nm) { nm = String(nm || 'Sporcu').trim(); const dg = { 0: 'sıfır', 1: 'bir', 2: 'iki', 3: 'üç', 4: 'dört', 5: 'beş', 6: 'altı', 7: 'yedi', 8: 'sekiz', 9: 'dokuz' }; let w = nm; const m = nm.match(/(\d)$/); if (m) w = dg[m[1]];
+  const lv = (w.toLocaleLowerCase('tr-TR').match(/[aeıioöuü](?=[^aeıioöuü]*$)/) || ['e'])[0]; const v = { a: 'ı', ı: 'ı', e: 'i', i: 'i', o: 'u', u: 'u', ö: 'ü', ü: 'ü' }[lv]; const endsV = /[aeıioöuü]$/i.test(w); return `${nm}'${endsV ? 'n' : ''}${v}n`; }
+const knIntro = nm => `${trGen(nm)} şutunu denge, kuvvet ve teknik üzerinden inceleyeceğiz. İyi bir şut, ayaklardan başlayıp parmak uçlarına, oradan topun çembere ulaşmasına kadar devam eden bir süreçtir. Şutu, kuvvetin izlediği yolu takip ederek aşağıdan yukarıya inceleyeceğiz.`;
+const KN_DEF = 'Hatalı olduğunu düşündüğümüz herhangi bir hareketin nedeni, belki de çok öncesindeki bir durumdan gelir. Buna kök neden diyeceğiz.';
+{ const _diK2 = docItems; docItems = function (D) { const out = _diK2.apply(this, arguments); try { const it = out.find(x => x.key === 'intro'); const say = (D.s.film && D.s.film.say) || {}; if (it) { it.def = knIntro(D.p.name || 'Oyuncu'); if (say.intro == null) it.text = it.def; } } catch (e) { } return out; }; }
+if (typeof buildOzetReport === 'function') { const _bOK2 = buildOzetReport; buildOzetReport = function (s) { let h = _bOK2.apply(this, arguments); try { s = s || session(); const p = player(); if (typeof h !== 'string') return h;
+    const intro = `<div class="kn-intro" style="margin:10px 0 4px;padding:10px 12px;border-left:4px solid #f5a623;background:rgba(245,166,35,.08);border-radius:6px;font-size:14px;line-height:1.45"><p style="margin:0 0 6px">${esc(knIntro(p.name || 'Sporcu'))}</p><p style="margin:0"><b>Kök neden:</b> ${esc(KN_DEF)}</p></div>`;
+    h = h.replace(/(<div class="sub">[\s\S]*?<\/div>)/, '$1' + intro).replace('Üzerinde çalışacağımız 3 konu', 'Öne çıkan 3 bulgu');
+    const km = kokNedenHTML(s, 'veli').replace('class="sec kn-map"', 'class="kn-map"'); const ft = `<div class="ft"><span>@personalist34 · Personalist PRO · Özet</span><span>${esc(s.label || '')}</span></div>`;
+    if (km) h = knInsert(h, `<div class="pg">${km}${ft}</div>`); } catch (e) { console.warn('özet giriş', e); } return h; }; }
 
 
 </script>
