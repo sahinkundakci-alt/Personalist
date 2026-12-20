@@ -13277,7 +13277,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.47';
+const APP_VER = '9.48';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -18417,20 +18417,28 @@ function wrSign2(P, X, w, h, S) { try { if (X !== S) return 1; const A = k => { 
     const f = [-a[0] / la, -a[1] / la], hh = [b[0] / lb, b[1] / lb], cr = f[0] * hh[1] - f[1] * hh[0]; if (Math.abs(cr) < 0.25) return 1; return cr * fwd < 0 ? 1 : -1; } catch (e) { } return 1; }
 /* top eldeyken öne bükük bileği düzelt (yalnız video birleşiminden gelen pozlar) */
 function bkFix(F, ctx) { if (!F || !F.phases) return 0; const S = ctx.shootSide, ri = releaseIndex(F); let n = 0;
-  F.phases.forEach((ph, i) => { if (ph.held === false || (ri >= 0 && i >= ri) || !ph.pose) return; const w0 = ph.pose['wrE' + S]; if (w0 != null && w0 >= 15 && !(i > 0 && F.bkV !== 2)) return;
+  F.phases.forEach((ph, i) => { if (ph.held === false || (ri >= 0 && i >= ri) || !ph.pose) return; const w0 = ph.pose['wrE' + S]; if (w0 != null && w0 >= (i > 0 ? 15 : 0) && F.bkV === 3) return;
     try { const fkJ = p => fk(fillPose(deep(p), ctx.posture, ctx.dims), ctx.dims, { hold: S, grip: ph.grip, plant: !!ph.plant }).J; const J0 = fkJ(ph.pose); if (!J0.ball) return; const tgt = J0.ball, el0 = J0['el' + S], wr0 = J0['wr' + S], up = i > 0;
       const KS = ['shE' + S, 'shP' + S, 'elb' + S, 'shR' + S, 'pro' + S, 'wrE' + S, 'wrD' + S]; const F0 = fillPose(deep(ph.pose), ctx.posture, ctx.dims); let best = null;
-      for (const ws of [35, 55, 75]) { const p = deep(ph.pose); for (const k of KS) if (p[k] == null) p[k] = F0[k] || 0; p['wrE' + S] = ws;
-        const cost = q => { const we = q['wrE' + S]; if (we < 15 || we > 90) return 1e9; const J = fkJ(q); const pu = up ? Math.max(0, 0.75 - J['palmN' + S][1]) : 0; return vdist(J.ball, tgt) ** 2 * 1e4 + vdist(J['el' + S], el0) ** 2 * 3e3 + vdist(J['wr' + S], wr0) ** 2 * 2e3 + pu * pu * 160 + ((we - 55) / 30) ** 2 * 0.4 + ((q['pro' + S] || 0) / 45) ** 2 * 0.3 + ((q['wrD' + S] || 0) / 20) ** 2 * 0.3; };
+      for (const ws of (up ? [35, 55, 75] : [10, 30, 50])) { const p = deep(ph.pose); for (const k of KS) if (p[k] == null) p[k] = F0[k] || 0; p['wrE' + S] = ws;
+        const cost = q => { const we = q['wrE' + S]; if (we < (up ? 15 : 0) || we > 90) return 1e9; const J = fkJ(q); const N = J['palmN' + S], pu = up ? Math.max(0, 0.75 - N[1]) : Math.max(0, 0.5 - N[2]); return vdist(J.ball, tgt) ** 2 * (up ? 1e4 : 2e3) + vdist(J['el' + S], el0) ** 2 * 3e3 + vdist(J['wr' + S], wr0) ** 2 * 2e3 + pu * pu * 160 + ((we - (up ? 55 : 25)) / 30) ** 2 * 0.4 + ((q['pro' + S] || 0) / 45) ** 2 * 0.3 + ((q['wrD' + S] || 0) / 20) ** 2 * 0.3; };
         coordDescent(p, KS, cost, [16, 8, 4, 2, 1, 0.5], 5); const c = cost(p); if (!best || c < best.c) best = { p, c }; }
-      if (!best) return; const J1 = fkJ(best.p), eb = vdist(J1.ball, tgt) * 100, ee = vdist(J1['el' + S], el0) * 100; if (eb > (up ? 5 : 6) || ee > (up ? 8 : 12)) { console.warn('bilek düzeltilemedi', ph.name, eb.toFixed(1), ee.toFixed(1)); return; }
+      if (!best) return; const J1 = fkJ(best.p), eb = vdist(J1.ball, tgt) * 100, ee = vdist(J1['el' + S], el0) * 100; if (eb > (up ? 5 : 12) || ee > (up ? 8 : 10)) { console.warn('bilek düzeltilemedi', ph.name, eb.toFixed(1), ee.toFixed(1)); return; }
       for (const k of KS) ph.pose[k] = Math.round(best.p[k] * 10) / 10; ph.wrFix = { from: w0 == null ? null : Math.round(w0), to: ph.pose['wrE' + S] }; n++; } catch (e) { console.warn('bilek', e); } });
-  F.bkV = 2; return n; }
+  F.bkV = 3; return n; }
 function bkFixSession(s) { if (!s || !s.cur) return 0; const n = bkFix(s.cur, getCtx()); if (n) { APP.dirty = true; try { persist(); } catch (e) { } try { KM_C.delete(s.cur); KG_C.delete(s.cur); } catch (e) { } } return n; }
 { const _fs = fuseSession; fuseSession = function (s) { const r = _fs.apply(this, arguments); const go = () => { try { if (s && s.cur) s.cur.bkV = 0; bkFixSession(s); } catch (e) { } }; if (r && typeof r.then === 'function') return r.then(v => { go(); return v; }); go(); return r; }; }
 /* önceden işlenmiş oturumlar: bir kez */
-function bkMigrate() { try { const p = player(); if (!p) return; for (const s of p.sessions || []) if (s.cur && s.cur.bkV !== 2 && (s.fusedV || s.vsync || (s.cur.phases || []).some(q => q.vt != null))) { const n = bkFixSession(s); if (n) console.log('bilek düzeltildi', s.id, n); } } catch (e) { } }
+function bkMigrate() { try { const p = player(); if (!p) return; for (const s of p.sessions || []) if (s.cur && s.cur.bkV !== 3 && (s.fusedV || s.vsync || (s.cur.phases || []).some(q => q.vt != null))) { const n = bkFixSession(s); if (n) console.log('bilek düzeltildi', s.id, n); } } catch (e) { } }
 setTimeout(bkMigrate, 2500); { const _ia = importApply; importApply = function () { const r = _ia.apply(this, arguments); setTimeout(bkMigrate, 4000); return r; }; }
+
+/* iki video birleşmediyse (tablette videolar geç kaydedilebilir): tekrar dene; çipe dokununca da birleştir */
+const BKW = { n: 0, busy: false };
+async function bkFuseTry(force) { const s = session(); if (!s || !s.track || BKW.busy) return; const FV = typeof FUSE_V !== 'undefined' ? FUSE_V : 1; if (s.fusedV === FV) return; if (s.fuseWhy && !force) return; BKW.busy = true;
+  try { if (force) delete s.fuseWhy; if (!s.vsync && typeof syncFixSession === 'function') { try { await syncFixSession(s); } catch (e) { } } if (s.fusedV !== FV) { const ok = await autoFuse(s); if (force) toast(ok ? 'İki video birleştirildi.' : 'Birleşmedi: ' + (s.fuseWhy || 'videolar okunamadı'), 5000); } if (s.fusedV === FV) { s.cur.bkV = 0; bkFixSession(s); } APP.dirty = true; try { persist(); } catch (e) { } try { refreshTab(); } catch (e) { } } catch (e) { console.warn('birleşim', e); } BKW.busy = false; }
+setInterval(() => { if (BKW.n > 40) return; const s = session(); if (s && s.track && s.fusedV !== (typeof FUSE_V !== 'undefined' ? FUSE_V : 1) && !s.fuseWhy) { BKW.n++; bkFuseTry(false); } }, 6000);
+{ const _ia2 = importApply; importApply = function () { BKW.n = 0; return _ia2.apply(this, arguments); }; }
+document.addEventListener('click', e => { const el = e.target && e.target.closest ? e.target.closest('span,div,button') : null; if (!el || el.children.length > 2) return; const t = (el.textContent || '').trim(); if (/^(İKİ VİDEO BEKLENİYOR|BİRLEŞMEDİ:)/.test(t)) { e.stopPropagation(); toast('İki video birleştiriliyor…'); bkFuseTry(true); } }, true);
 
 
 </script>
