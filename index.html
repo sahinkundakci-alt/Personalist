@@ -3926,11 +3926,11 @@ function moduleTab() {
 /* ---------- RAPOR ---------- */
 function reportTab() {
   const s = session(); const an = APP._an || fullAnalysis(s.cur, s.ideal, getCtx()); APP._an = an;
-  const lvl = APP.view.repLevel || 'sporcu';
+  const lvl = APP.view.repLevel || 'tek';
   const top = topIssues(an, 6);
   const drills = top.map(r => `<div class="sl" style="grid-template-columns:1fr"><label><span class="dot ${r.level}"></span><b>${esc(r.label)}</b> <span class="muted">(${sgn(r.diff, 1)}${r.u})</span></label><textarea data-drill="${r.k}" rows="2">${esc((s.drills || {})[r.k] ?? DRILLS[r.k] ?? '')}</textarea></div>`).join('');
-  return `<div class="card"><h3>Rapor Seviyesi</h3><div class="seg" id="segRep">${[['ozet', 'ÖZET'], ['koc', 'KOÇ'], ['sporcu', 'SPORCU'], ['veli', 'VELİ'], ['rehber', 'KOÇ REHBERİ']].map(([k, l]) => `<button data-rep="${k}" class="${lvl === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-   <p class="note" style="margin-top:.5rem">${lvl === 'koc' ? 'Tam teknik detay: tüm açılar, göz koordinatları, izdüşümler, tutuş, ritim ve bütün hatalı anlar.' : lvl === 'sporcu' ? 'Form Uyum Skoru, 3 güçlü yön, 3 gelişim alanı, kilit anlar ve aksiyon planı.' : 'Sade dil, gelişim grafiği, neye çalışıyoruz ve koç notu.'}</p></div>
+  return `<div class="card"><h3>Rapor Seviyesi</h3><div class="seg" id="segRep">${[['tek', 'TEK RAPOR'], ['ozet', 'ÖZET'], ['koc', 'KOÇ'], ['sporcu', 'SPORCU'], ['veli', 'VELİ'], ['rehber', 'KOÇ REHBERİ']].map(([k, l]) => `<button data-rep="${k}" class="${lvl === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+   <p class="note" style="margin-top:.5rem">${lvl === 'tek' ? 'Tek rapor: giriş, fotoğraflar, hatalı anlar, aşağıdan yukarıya yazılı analiz (gerçek kare kesitleriyle), kök neden ağacı ve ölçüm ekleri.' : lvl === 'koc' ? 'Tam teknik detay: tüm açılar, göz koordinatları, izdüşümler, tutuş, ritim ve bütün hatalı anlar.' : lvl === 'sporcu' ? 'Form Uyum Skoru, 3 güçlü yön, 3 gelişim alanı, kilit anlar ve aksiyon planı.' : 'Sade dil, gelişim grafiği, neye çalışıyoruz ve koç notu.'}</p></div>
   <div class="card"><h3>Koç Notu & Plan</h3><textarea data-ss="note" rows="3" placeholder="Sporcuya / veliye kişisel not…">${esc(s.note || '')}</textarea>
    <div class="grid2" style="margin-top:.5rem">${fld('Sonraki ölçüm', 'data-ss="nextDate"', s.nextDate, 'date')}</div></div>
   <div class="card"><h3>Aksiyon Planı (çalışmalar)</h3><p class="note">Öncelikli sapmalara göre önerildi; dilediğin gibi düzenle.</p>${drills || '<div class="empty">Kırmızı/sarı sapma yok.</div>'}</div>
@@ -4367,12 +4367,12 @@ function onTabClick(e) {
     case 'annot': { const e = s.errors.find(x => x.id === b.dataset.id); if (e) openAnnot(e); return; }
     case 'delErr': s.errors = s.errors.filter(x => x.id !== b.dataset.id); persist(); errCount(); refreshTab(); return;
     case 'zoomErr': { const e = s.errors.find(x => x.id === b.dataset.id); if (e) openModal(e.manual ? 'Manuel yakalama' : (METRIC_BY[e.k] || {}).label, `<img src="${renderErrorImage(e, 800, 1000)}" style="width:100%;max-width:640px;display:block;margin:0 auto;border-radius:8px"><p data-noi18n>${esc(e.text)}</p>`); return; }
-    case 'repPreview': { const html = buildReport(APP.view.repLevel || 'sporcu'); openModal('Rapor Önizleme', `<iframe id="rframe" sandbox="allow-same-origin"></iframe>`, `<button class="btn" data-act="repDl">⬇ İndir (.html)</button>`); $('#rframe').srcdoc = html; return; }
+    case 'repPreview': { const html = buildReport(APP.view.repLevel || 'tek'); openModal('Rapor Önizleme', `<iframe id="rframe" sandbox="allow-same-origin"></iframe>`, `<button class="btn" data-act="repDl">⬇ İndir (.html)</button>`); $('#rframe').srcdoc = html; return; }
     case 'repPdf': reportPdf(); return;
     case 'presDl': presDl(); return;
     case 'presPdf': presPdf(); return;
     case 'present': openPresent(); return;
-    case 'repDl': { const lv = APP.view.repLevel || 'sporcu'; const html = buildReport(lv); download(`${p.name.replace(/\s+/g, '_')}_${s.date}_${lv}_rapor.html`, html); return; }
+    case 'repDl': { const lv = APP.view.repLevel || 'tek'; const html = buildReport(lv); download(`${p.name.replace(/\s+/g, '_')}_${s.date}_${lv}_rapor.html`, html); return; }
     case 'insta': buildInsta().then(cv => { const url = cv.toDataURL('image/png'); APP._insta = cv; openModal('Instagram Görseli', `<img src="${url}" style="width:100%;max-width:440px;display:block;margin:0 auto;border-radius:8px">`, `<button class="btn pri" data-act="instaDl">⬇ PNG indir</button>`); }); return;
     case 'instaDl': APP._insta.toBlob(bl => download(`personalist_${p.name.replace(/\s+/g, '_')}_${s.date}.png`, bl), 'image/png'); return;
     case 'backup': download(`personalist_pro_yedek_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'personalist-pro-fa', v: 1, players: APP.data.players, templates: APP.data.templates })); return;
@@ -7534,8 +7534,8 @@ function quickHTML() {
     try { const sc = syncScores(s, ctx); h += pillarsHTML(sc); h += `<p class="note">Bırakış penceresi: <b class="lv-${sc.A.zone === 'green' ? 'ok' : sc.A.zone === 'yellow' ? 'warn' : 'bad'}">${sc.A.zoneLab}</b>${sc.A.zone === 'green' ? '' : ` (${fmt(Math.abs(sc.A.off), 0)} ms)`}</p>`; } catch (e) { }
     try { const an = APP._an || fullAnalysis(s.cur, s.ideal, ctx); APP._an = an; h += `<div class="qlist">${topIssues(an, 3).map(r => `<div><span class="dot ${r.level}"></span>${esc(r.label)} <span class="mono lv-${r.level}">${sgn(r.diff, 1)}${r.u}</span></div>`).join('')}</div>`; } catch (e) { }
     return h; }
-  if (sec === 'rp') { const lv = v.repLevel || 'sporcu';
-    return `<div class="qrow"><div class="seg">${[['ozet', 'ÖZET'], ['koc', 'KOÇ'], ['sporcu', 'SPORCU'], ['veli', 'VELİ'], ['rehber', 'KOÇ REHBERİ']].map(([k, l]) => `<button data-rep="${k}" class="${lv === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+  if (sec === 'rp') { const lv = v.repLevel || 'tek';
+    return `<div class="qrow"><div class="seg">${[['tek', 'TEK RAPOR'], ['ozet', 'ÖZET'], ['koc', 'KOÇ'], ['sporcu', 'SPORCU'], ['veli', 'VELİ'], ['rehber', 'KOÇ REHBERİ']].map(([k, l]) => `<button data-rep="${k}" class="${lv === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
      <div class="qrow"><button class="btn cy" data-act="present">🖼 Görsel sunum</button><button class="btn pri" data-act="repPdf">📄 PDF olarak kaydet</button><button class="btn" data-act="repPreview">👁 Önizle</button><button class="btn" data-act="repDl">⬇ HTML</button><button class="btn" data-act="insta">📱 Instagram</button></div>`; }
   if (sec === 'in') return `<div class="qrow"><button class="btn pri" data-act="importCode">📋 SkillSet / Claude kodu yükle</button><button class="btn" data-qfn="frames">🎞 Kare Kare</button><button class="btn" data-act="exportCode">Kodu kopyala</button></div><div class="qrow"><span class="note">Çekim SkillSet Pro'da yapılır. Yedek:</span><button class="btn sm" data-act="capOpen">📷 Çekim & Eşleme</button></div>`;
   if (sec === 'er') return `<div class="qrow"><button class="btn pri" data-act="scan">⟳ Zaman çizgisini tara</button><button class="btn" data-act="capture">📸 Şu anı yakala</button><span class="note">${(s.errors || []).length} an yakalandı</span></div>`;
@@ -7572,7 +7572,7 @@ function wireQuick() {
 }
 /* PDF: raporu gizli çerçevede açıp yazdırma penceresini getir; olmazsa HTML indir */
 function reportPdf() {
-  const lv = APP.view.repLevel || 'sporcu'; const p = player(), s = session(); const html = buildReport(lv);
+  const lv = APP.view.repLevel || 'tek'; const p = player(), s = session(); const html = buildReport(lv);
   const fallback = () => { download(`${p.name.replace(/\s+/g, '_')}_${s.date}_${lv}_rapor.html`, html); toast('Yazdırma penceresi açılamadı; rapor HTML olarak indi. Açıp Yazdır → PDF olarak kaydet.', 5000); };
   try {
     let fr = $('#pdfFrame'); if (fr) fr.remove(); fr = document.createElement('iframe'); fr.id = 'pdfFrame'; fr.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;opacity:0;border:0'; document.body.appendChild(fr);
@@ -12690,9 +12690,9 @@ if (typeof compareAt === 'function') { const _caS = compareAt; compareAt = funct
 
 /* ===== Analiz videosu: tek pencere · Fotoğraflı belgesel | 3B figür belgeseli · ortak kayıt yolu ===== */
 const _openFilm3D = typeof openFilm === 'function' ? openFilm : null;
-const VK_SEL = () => { const k = APP.settings.vidKind || 'foto'; return `<div style="margin:0 0 10px"><b style="display:block;margin-bottom:.3rem">Video türü</b><div class="seg" id="vidKind">${[['foto', '📷 Fotoğraflı belgesel'], ['film', '🧍 3B figür belgeseli']].map(([v, l]) => `<button data-vk="${v}" class="${k === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>`; };
+const VK_SEL = () => { if (!APP.settings.vidKind3d) return '<p class="note" style="margin:0 0 8px">🎬 Tek belgesel: gerçek fotoğraflar + 3B figür dönüşleri + kök neden ağacı</p>'; const k = APP.settings.vidKind || 'foto'; return `<div style="margin:0 0 10px"><b style="display:block;margin-bottom:.3rem">Video türü</b><div class="seg" id="vidKind">${[['foto', '📷 Fotoğraflı belgesel'], ['film', '🧍 3B figür belgeseli']].map(([v, l]) => `<button data-vk="${v}" class="${k === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>`; };
 function vkBind() { const el = document.getElementById('vidKind'); if (!el) return; el.querySelectorAll('[data-vk]').forEach(b => b.onclick = () => { if (OZREC.busy || (typeof FILM !== 'undefined' && FILM.busy)) { toast('Kayıt sürüyor; önce bitmesini bekle ya da durdur.'); return; } APP.settings.vidKind = b.dataset.vk; try { persist(); } catch (e) { } openFilm(); }); }
-openFilm = function () { if ((APP.settings.vidKind || 'foto') === 'film' && _openFilm3D) { const r = _openFilm3D(); try { const mb = document.getElementById('mBody'); if (mb && !document.getElementById('vidKind')) mb.insertAdjacentHTML('afterbegin', VK_SEL()); vkBind(); } catch (e) { } return r; } return openPhotoDoc(); };
+openFilm = function () { if (APP.settings.vidKind3d && (APP.settings.vidKind || 'foto') === 'film' && _openFilm3D) { const r = _openFilm3D(); try { const mb = document.getElementById('mBody'); if (mb && !document.getElementById('vidKind')) mb.insertAdjacentHTML('afterbegin', VK_SEL()); vkBind(); } catch (e) { } return r; } return openPhotoDoc(); };
 async function openPhotoDoc() {
   const s = session(), p = player(); openModal(`🎬 Analiz Videosu · ${p.name || 'Sporcu'}`, `${VK_SEL()}<div style="text-align:center;color:#8a94a3;font-size:13px" id="ozProg">Hazırlanıyor…</div>`, ''); vkBind();
   const Pl = await ozDocPrep(s); if (!document.getElementById('ozProg')) return; const base = (Pl.name || 'sporcu').replace(/\s+/g, '_');
@@ -13277,7 +13277,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.43';
+const APP_VER = '9.44';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -16098,14 +16098,14 @@ async function bkAdd(files) {
   try { for (const it of BK.items.filter(i => i.st === 'ok' && /^shot/.test(i.k || '') && i.fr.vEl && !i.cfps)) it.cfps = await probeFps(it.fr.vEl); const F = BK.items.filter(i => i.cfps).map(i => i.cfps); if (F.length && !BK.fpsSet) { const mx = Math.max(...F); BK.fps = mx >= 200 ? '240' : mx >= 100 ? '120' : null; BK.fileFps = Math.round(mx); } } catch (e) { }
   bkRender();
 }
-function bkOpts(it) { const S = Object.keys(BK_STEP).filter(k => stepsOf().includes(k) || k === 'back'), T = Object.keys(BK_TOOL); return `<option value="">✕ Kullanma</option>${S.map(k => `<option value="${k}" ${it.k === k ? 'selected' : ''}>${bkLab(k)}</option>`).join('')}<optgroup label="Ölçüm fotoğrafları">${T.map(k => `<option value="${k}" ${it.k === k ? 'selected' : ''}>${bkLab(k)}</option>`).join('')}</optgroup>`; }
+function bkOpts(it) { const S = Object.keys(BK_STEP).filter(k => stepsOf().includes(k) || k === 'back' || k === 'shotG'), T = Object.keys(BK_TOOL); return `<option value="">✕ Kullanma</option>${S.map(k => `<option value="${k}" ${it.k === k ? 'selected' : ''}>${bkLab(k)}</option>`).join('')}<optgroup label="Ölçüm fotoğrafları">${T.map(k => `<option value="${k}" ${it.k === k ? 'selected' : ''}>${bkLab(k)}</option>`).join('')}</optgroup>`; }
 function bkRender() {
   let P = document.getElementById('bkPanel'); if (!BK.open) { if (P) P.remove(); return; } const root = document.getElementById('ssRoot') || document.body;
   if (!P) { P = document.createElement('div'); P.id = 'bkPanel'; root.appendChild(P); }
   const its = BK.items, busy = its.some(i => i.st === 'wait' || i.st === 'run'), ask = its.filter(i => i.st === 'ok' && i.ask && !i.spare);
   const placed = k => its.find(i => i.k === k && !i.spare && i.st === 'ok'), steps = ['front', 'side', 'back', 'shot', 'shotF'].filter(k => STEPS[k] && (stepsOf().includes(k) || k === 'back'));
   const card = it => `<div class="bkit ${it.spare ? 'spare' : ''}" data-bk="${it.id}">${it.fr ? `<img src="${it.fr.thumb}">` : `<div class="bkph">${it.st === 'err' ? '!' : '…'}</div>`}<div class="bkmeta"><b>${esc(it.f.name.slice(0, 26))}</b><span class="note">${it.st === 'err' ? esc(it.err) : it.st === 'ok' ? esc(it.why || '') + (it.spare ? ' · yedek' : '') : 'inceleniyor…'}</span>${it.st === 'ok' ? `<select data-bks="${it.id}">${bkOpts(it)}</select>` : ''}</div></div>`;
-  const askC = it => `<div class="bkask" data-bk="${it.id}"><img src="${it.fr.thumb}"><div><b>Bu ${it.kind === 'video' ? 'video' : 'fotoğraf'} ne?</b><div class="chips">${(it.kind === 'video' ? ['shot', 'shotF', 'side', 'front', 'back'] : (it.k && BK_STEP[it.k]) ? ['front', 'side', 'back', 'tpose'] : ['hand', 'footR', 'footL', 'heelR', 'heelL', 'gripB', 'gripS']).map(k => `<button class="btn sm ${it.k === k ? 'pri' : ''}" data-bka="${it.id}:${k}">${(BK_STEP[k] || BK_TOOL[k])[1]} ${bkLab(k)}</button>`).join('')}<button class="btn sm" data-bka="${it.id}:">✕ Kullanma</button></div></div></div>`;
+  const askC = it => `<div class="bkask" data-bk="${it.id}"><img src="${it.fr.thumb}"><div><b>Bu ${it.kind === 'video' ? 'video' : 'fotoğraf'} ne?</b><div class="chips">${(it.kind === 'video' ? ['shot', 'shotF', 'shotG', 'side', 'front', 'back'] : (it.k && BK_STEP[it.k]) ? ['front', 'side', 'back', 'tpose'] : ['hand', 'footR', 'footL', 'heelR', 'heelL', 'gripB', 'gripS']).map(k => `<button class="btn sm ${it.k === k ? 'pri' : ''}" data-bka="${it.id}:${k}">${(BK_STEP[k] || BK_TOOL[k])[1]} ${bkLab(k)}</button>`).join('')}<button class="btn sm" data-bka="${it.id}:">✕ Kullanma</button></div></div></div>`;
   P.innerHTML = `<div class="bkbox"><div class="bkhd"><b>📥 Hepsini ekle</b><span class="note">${its.length} dosya${busy ? ' · inceleniyor…' : ''}</span><button class="btn sm" data-bkx>Kapat</button></div>
     ${ask.length ? `<div class="card" style="border-color:var(--am)"><h3>Emin olamadıklarım · ${ask.length}</h3>${ask.map(askC).join('')}</div>` : ''}
     <div class="card"><h3>Adımlar</h3><div class="bkgrid">${steps.map(k => { const it = placed(k); return `<div class="bkslot ${it ? 'ok' : 'miss'}"><span>${BK_STEP[k][1]} ${bkLab(k)}</span>${it ? `<img src="${it.fr.thumb}">` : `<em>${k === 'shotF' ? 'yok · yandan tek video ile devam' : k === 'back' ? 'yok (isteğe bağlı)' : 'eksik'}</em>`}</div>`; }).join('')}</div>
@@ -16116,9 +16116,9 @@ function bkRender() {
 }
 async function bkGo() {
   const L2 = BK.items.filter(i => i.st === 'ok' && i.k && !i.spare); SS._fps = SS._fps || {};
-  for (const it of L2.filter(i => BK_STEP[i.k])) { if (/^shot/.test(it.k)) SS._fps[it.k] = BK.fps || 'n'; else if (it.kind === 'video') SS._fps[it.k] = 'n'; }
+  for (const it of L2.filter(i => BK_STEP[i.k] && i.k !== 'shotG')) { if (/^shot/.test(it.k)) SS._fps[it.k] = BK.fps || 'n'; else if (it.kind === 'video') SS._fps[it.k] = 'n'; }
   BK.open = false; bkRender(); SS.tab = 'cap'; render(); let n = 0;
-  for (const it of L2.filter(i => BK_STEP[i.k])) { try { await loadMedia(it.k, it.f); n++; } catch (e) { console.warn('toplu', e); } }
+  SS._shotG = (L2.find(i => i.k === 'shotG') || {}).f || null; for (const it of L2.filter(i => BK_STEP[i.k] && i.k !== 'shotG')) { try { await loadMedia(it.k, it.f); n++; } catch (e) { console.warn('toplu', e); } }
   bkCheckSync(); BK.tools = L2.filter(i => BK_TOOL[i.k]);
   toast(`${n} çekim yerine kondu ve işlendi.${BK.sync && BK.sync.txt ? ' ' + BK.sync.txt : ''}${BK.tools.length ? ` ${BK.tools.length} ölçüm fotoğrafı sırada.` : ''}`, 6000); render();
 }
@@ -16355,9 +16355,12 @@ if (typeof ppfaBody === 'function') { const _pbW = ppfaBody; ppfaBody = function
 /* ===== v9.39 Orijinal videolar oturumla saklanır (tam kalite, bütün kareler) · ana programa MediaPipe köprüsü ===== */
 try { window.SSX = { mpGet, mpRec, seekTo, SS, odGet, odDetect }; } catch (e) { console.warn('SSX', e); }
 function ssVidStore(sid) { try { if (!sid || (APP.settings && APP.settings.keepVid === false)) return; const L = [];
-    for (const [k, view] of [['shot', 'side'], ['shotF', 'front']]) { const m = SS.media[k]; if (m && m.file && m.kind !== 'image') L.push({ view, blob: m.file, name: m.file.name || k + '.mp4', type: m.file.type || 'video/mp4', fps: (m.ts && m.ts.realFps) || m.cfps || 30, cfps: m.cfps || 30, factor: (m.ts && m.ts.factor) || 1, dur: m.dur || 0 }); }
+    for (const [k, view] of [['shot', 'side'], ['shotF', 'front'], ['shotG', 'guide']]) { const m = SS.media[k] || (k === 'shotG' && SS._shotG ? { file: SS._shotG, kind: 'video' } : null); if (m && m.file && m.kind !== 'image') L.push({ view, blob: m.file, name: m.file.name || k + '.mp4', type: m.file.type || 'video/mp4', fps: (m.ts && m.ts.realFps) || m.cfps || 30, cfps: m.cfps || 30, factor: (m.ts && m.ts.factor) || 1, dur: m.dur || 0 }); }
     if (L.length) VDB.put(sid + '|ssvid', L).then(() => { try { const s = APP.data.players.flatMap(p => p.sessions || []).find(x => x.id === sid); if (s) s.hasVid = L.map(x => x.view); } catch (e) { } }).catch(e => console.warn('video kaydı', e)); } catch (e) { console.warn('video kaydı', e); } }
 { const _rtV = runTransfer; runTransfer = function () { const r = _rtV.apply(this, arguments); const fin = x => { try { if (x && x.sid) ssVidStore(x.sid); } catch (e) { } return x; }; return r && typeof r.then === 'function' ? r.then(fin) : fin(r); }; }
+
+/* v9.44 üçüncü kamera: destek eli tarafı şut videosu (işlenmez; orijinali saklanır, Kare seç penceresinde açılır) */
+try { BK_STEP.shotG = ['Şut · destek eli tarafı', '🏀']; } catch (e) { }
 
 
   ['click', 'input', 'change', 'keydown', 'keyup', 'pointerdown'].forEach(t => ROOT.addEventListener(t, e => e.stopPropagation()));
@@ -17466,25 +17469,25 @@ function fpCalib(s, it, det, view, ctx) { try { const pr = frPair(s, it.phaseOf 
 /* ---- seçici ---- */
 async function fpOpen() { const s = session(); if (!s) return; await frPreload(s); const ctx = getCtx(); const vids = await vidList(s); let clips = []; try { clips = (await VDB.get(s.id + '|ssclip')) || []; } catch (e) { }
   const cS = clips.find(c => c.view === 'side'), cF = clips.find(c => c.view === 'front'); const rS = fpRel(cS), rF = fpRel(cF);
-  const st = FP.st = { s, ctx, link: true, off: s.vsync && s.vsync.off != null ? s.vsync.off : (rS != null && rF != null ? rF - rS : 0), offSrc: s.vsync ? s.vsync.src : (rS != null && rF != null ? 'bırakış' : 'yok'), V: [], busy: false };
+  const VS = FP2() === 'guide' ? s.vsyncG : s.vsync, gd = FP2() === 'guide'; const st = FP.st = { s, ctx, link: true, off: VS && VS.off != null ? VS.off : (!gd && rS != null && rF != null ? rF - rS : 0), offSrc: VS ? VS.src : (rS != null && rF != null ? 'bırakış' : 'yok'), V: [], busy: false };
   const ov = document.createElement('div'); ov.id = 'fpOv'; ov.style.cssText = 'position:fixed;inset:0;z-index:10040;background:#05070a;display:flex;flex-direction:column;color:#e9e6df;font-family:Barlow,Arial';
   const ph0 = FR.ph || (s.cur.phases[0] && s.cur.phases[0].name);
   ov.innerHTML = `<style>#fpOv button{background:#1b222c;color:#fff;border:1px solid #2c3440;border-radius:10px;padding:5px 11px;font-size:14px;min-height:36px;white-space:nowrap}#fpOv button.pri{background:#f5a623;color:#15171b;border:0;font-weight:700}#fpOv button.on{border-color:#f5a623;color:#f5a623}#fpOv select{background:#1b222c;color:#fff;border:1px solid #2c3440;border-radius:10px;padding:6px;font-size:14px}#fpOv .fpm{position:absolute;bottom:0;width:2px;height:14px;background:#fff}#fpOv .fpm.sg{background:#ffd43b}</style>
     <div style="display:flex;gap:6px;align-items:center;padding:6px 8px;background:#0b0f14;overflow-x:auto"><b style="font-size:15px">🎞 Kare seç · yandan + önden</b><span class="fpsync" style="font-size:13px;color:#9aa6b5"></span><span style="flex:1"></span>
-      <button data-fp="eş">🔗 Eşle (aynı an)</button><button data-fp="bağ" class="on">Bağlı</button><button data-fp="ses">🔊 Sekmeden eşle</button><button data-fp="rel">🏀 Bırakışı bul</button><button data-fp="dur">🧍 Başlangıç duruşu</button><button data-fp="trk">⚙ Her karede 3B</button><button data-fp="bant">🎯 Bant: ${({ sari: "sarı", beyaz: "beyaz" })[APP.settings.marker] || "yok"}</button><button data-fp="sakla">💾 Video sakla: ${APP.settings.keepVid === false ? "kapalı" : "açık"}</button><button data-fp="bilgi">ℹ Çekim düzeni</button><button data-fp="sil">🗑 Orijinalleri sil</button><button data-fp="x">Kapat</button></div>
-    <div style="flex:1;display:flex;gap:6px;padding:6px;min-height:0">${['side', 'front'].map((v, i) => `<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><div style="flex:1;position:relative;background:#000;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center" data-fpbox="${i}"></div>
+      <button data-fp="v2" title="Sağ oynatıcı: önden ya da destek eli tarafı videosu">⇄ ${FP2() === 'guide' ? 'Destek eli' : 'Önden'}</button><button data-fp="eş">🔗 Eşle (aynı an)</button><button data-fp="bağ" class="on">Bağlı</button><button data-fp="ses">🔊 Sekmeden eşle</button><button data-fp="rel">🏀 Bırakışı bul</button><button data-fp="dur">🧍 Başlangıç duruşu</button><button data-fp="trk">⚙ Her karede 3B</button><button data-fp="bant">🎯 Bant: ${({ sari: "sarı", beyaz: "beyaz" })[APP.settings.marker] || "yok"}</button><button data-fp="sakla">💾 Video sakla: ${APP.settings.keepVid === false ? "kapalı" : "açık"}</button><button data-fp="bilgi">ℹ Çekim düzeni</button><button data-fp="sil">🗑 Orijinalleri sil</button><button data-fp="x">Kapat</button></div>
+    <div style="flex:1;display:flex;gap:6px;padding:6px;min-height:0">${['side', FP2()].map((v, i) => `<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><div style="flex:1;position:relative;background:#000;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center" data-fpbox="${i}"></div>
       <div style="display:flex;gap:4px;align-items:center"><button data-fs="${i}|-10">◀◀</button><button data-fs="${i}|-1">◀</button><input type="range" data-fr="${i}" min="0" max="1000" value="0" style="flex:1"><button data-fs="${i}|1">▶</button><button data-fs="${i}|10">▶▶</button></div>
-      <div style="display:flex;gap:6px;align-items:center;font-size:13px;color:#9aa6b5"><b style="color:#e9e6df">${v === 'side' ? 'Yandan' : 'Önden'}</b><span data-ft="${i}" class="mono"></span><span style="flex:1"></span><label style="cursor:pointer;border:1px solid #2c3440;border-radius:10px;padding:5px 10px">📂 Video ekle<input type="file" accept="video/*" data-fadd="${v}" hidden></label></div>
+      <div style="display:flex;gap:6px;align-items:center;font-size:13px;color:#9aa6b5"><b style="color:#e9e6df">${v === 'side' ? 'Yandan' : v === 'guide' ? 'Destek eli tarafı' : 'Önden'}</b><span data-ft="${i}" class="mono"></span><span style="flex:1"></span><label style="cursor:pointer;border:1px solid #2c3440;border-radius:10px;padding:5px 10px">📂 Video ekle<input type="file" accept="video/*" data-fadd="${v}" hidden></label></div>
       <div style="position:relative;height:16px" data-fpmk="${i}"></div></div>`).join('')}</div>
     <div style="display:flex;gap:6px;align-items:center;padding:8px;background:#0b0f14;flex-wrap:wrap"><select data-fph>${s.cur.phases.map(p => `<option ${p.name === ph0 ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select><button class="pri" data-fp="ata">📌 Bu kare = evre</button><span class="fpnote note" style="font-size:12px;flex:1"></span></div>`;
   document.body.appendChild(ov);
-  const mkV = async (view, i) => { const box = ov.querySelector(`[data-fpbox="${i}"]`); const vd = vids.find(x => x.view === view), cl = view === 'side' ? cS : cF; const V = { view, i, box };
+  const mkV = async (view, i) => { const box = ov.querySelector(`[data-fpbox="${i}"]`); const vd = vids.find(x => x.view === view), cl = view === 'side' ? cS : view === 'front' ? cF : null; const V = { view, i, box };
     if (vd && vd.blob) { const el = document.createElement('video'); el.muted = true; el.playsInline = true; el.preload = 'auto'; el.style.cssText = 'max-width:100%;max-height:100%'; el.src = URL.createObjectURL(vd.blob); box.appendChild(el); V.el = el; V.vd = vd;
       await new Promise(r => { el.onloadedmetadata = r; el.onerror = r; setTimeout(r, 6000); }); V.dur = el.duration || 0; if (!vd.cfps) { vd.cfps = await fpProbeFps(el); try { await VDB.put(s.id + '|ssvid', vids); } catch (e) { } } V.fps = vd.cfps || vd.fps || 30; if (V.fps > 300) V.fps = 30; V.t = 0; V.kind = 'video'; }
     else if (cl && cl.frames && cl.frames.length) { const im = document.createElement('img'); im.style.cssText = 'max-width:100%;max-height:100%'; box.appendChild(im); V.im = im; V.cl = cl; V.kind = 'clip'; V.idx = 0; V.dur = cl.tv[cl.tv.length - 1]; V.t = cl.tv[0]; V.fps = 20; }
-    else { box.innerHTML = `<p class="note" style="padding:20px;text-align:center">${view === 'side' ? 'Yandan' : 'Önden'} video yok.<br>📂 Video ekle ile orijinal videoyu seç.</p>`; V.kind = 'none'; }
+    else { box.innerHTML = `<p class="note" style="padding:20px;text-align:center">${view === 'side' ? 'Yandan' : view === 'guide' ? 'Destek eli tarafı' : 'Önden'} video yok.<br>📂 Video ekle ile orijinal videoyu seç.</p>`; V.kind = 'none'; }
     return V; };
-  st.V = [await mkV('side', 0), await mkV('front', 1)];
+  st.V = [await mkV('side', 0), await mkV(FP2(), 1)];
   /* başlangıç: seçili evrenin zamanı */
   const itS = (FR.cache[s.id] || []).find(x => x.name === ph0 && !x.extra); const t0 = itS && itS.vt != null ? itS.vt : rS != null ? rS : 0;
   await fpSeek(0, t0, true); fpMarks(); fpInfo();
@@ -17493,7 +17496,7 @@ async function fpOpen() { const s = session(); if (!s) return; await frPreload(s
   ov.addEventListener('change', async e => { const f = e.target.closest('[data-fadd]'); if (f && f.files && f.files[0]) { await vidAttach(s, f.dataset.fadd, f.files[0]); ov.remove(); toast('Video eklendi.'); fpOpen(); } });
   ov.addEventListener('click', async e => { const b = e.target.closest('[data-fp],[data-fs]'); if (!b || st.busy) return; if (b.dataset.fs) { const [i, n] = b.dataset.fs.split('|').map(Number); return fpStep(i, n); } const a = b.dataset.fp;
     if (a === 'x') { fpClose(); }
-    else if (a === 'eş') { const a0 = st.V[0], a1 = st.V[1]; if (a0.kind === 'none' || a1.kind === 'none') { toast('İki video da gerekli.'); return; } st.off = a1.t - a0.t; st.offSrc = 'elle'; s.vsync = { off: st.off, src: 'elle' }; persist(); st.link = true; ov.querySelector('[data-fp="bağ"]').classList.add('on'); fpInfo(); toast('🔗 Eşlendi: iki video artık birlikte ilerler.'); }
+    else if (a === 'eş') { const a0 = st.V[0], a1 = st.V[1]; if (a0.kind === 'none' || a1.kind === 'none') { toast('İki video da gerekli.'); return; } st.off = a1.t - a0.t; st.offSrc = 'elle'; s[FP2() === 'guide' ? 'vsyncG' : 'vsync'] = { off: st.off, src: 'elle' }; persist(); st.link = true; ov.querySelector('[data-fp="bağ"]').classList.add('on'); fpInfo(); toast('🔗 Eşlendi: iki video artık birlikte ilerler.'); }
     else if (a === 'bağ') { st.link = !st.link; b.classList.toggle('on', st.link); b.textContent = st.link ? 'Bağlı' : 'Bağ çözük'; fpInfo(); }
     else if (a === 'ses') fpAudioSync();
     else if (a === 'rel') fpFindRelease();
@@ -17526,7 +17529,7 @@ async function fpAssign(name) { const st = FP.st; if (!st) return; const { s, ct
   st.busy = true; fpNote('Kareler alınıyor, iskelet iki karede yeniden bulunuyor…');
   try { const L = FR.cache[s.id] || (FR.cache[s.id] = []); const out = {};
     for (const V of st.V) { if (V.kind === 'none') continue; const cv = fpGrab(V); const src = cv.toDataURL('image/jpeg', 0.9); const im = new Image(); await new Promise(r => { im.onload = r; im.onerror = r; im.src = src; });
-      const nm = V.i ? FRONT_PFX + name : name; const old = L.find(x => x.name === nm && (V.i ? x.extra === 'front' : !x.extra)); const it = Object.assign({}, old || (V.i ? { inReport: false, extra: 'front', phaseOf: name } : { inReport: true }), { name: nm, vt: Math.round(V.t * 1000) / 1000, src, w: im.naturalWidth, h: im.naturalHeight, img: im, from: 'secim' });
+      const nm = V.i ? FRONT_PFX + name : name; const old = L.find(x => x.name === nm && (V.i ? x.extra === 'front' : !x.extra)); const it = Object.assign({}, old || (V.i ? { inReport: false, extra: 'front', phaseOf: name } : { inReport: true }), { name: nm, vt: Math.round(V.t * 1000) / 1000, src, w: im.naturalWidth, h: im.naturalHeight, img: im, from: 'secim', view2: V.i && V.view === 'guide' ? 'guide' : undefined });
       delete it.man2d; delete it.manKeys; delete it.ballMan; if (old) L[L.indexOf(old)] = it; else L.push(it); const det = await fpDetect(cv); if (!frCalibFor(s, it) && det) { const c = fpCalib(s, it, det, V.i ? 'front' : 'side', ctx); if (c) it.calib = c; } out[V.i] = { it, det }; }
     if (ph.vt0 == null && out[0]) ph.vt0 = ph.vt != null ? ph.vt : null; if (out[0]) ph.vt = out[0].it.vt; await FDB.put(s.id, L.map(({ img, ...r }) => r)); persist(); try { bump(); } catch (e) { }
     fpMarks(); const iS = out[0] && out[0].it, iF = out[1] && out[1].it; const seed = (o) => { if (!o || !o.det) return null; const r = {}; for (const k in o.det.pts) if ((o.det.vis[k] == null || o.det.vis[k] > 0.5) && FRM_KEYS.includes(k) && !/^(fingers|tip)/.test(k)) r[k] = o.det.pts[k]; return r; };
@@ -17541,7 +17544,7 @@ async function fpAudioSync() { const st = FP.st; const [A, B] = st.V; if (A.kind
       const cand = []; for (let i = 3; i < E.length - 1; i++) { const rise = E[i] - Math.max(E[i - 3], E[i - 2]); if (rise > 2.5) cand.push({ t: i * hop / sr, rise, e: E[i] }); } cand.sort((x, y) => y.e + y.rise - x.e - x.rise); return cand.slice(0, 6); };
     const ca = await on(A), cb = await on(B); if (!ca.length || !cb.length) throw new Error('belirgin sekme sesi yok'); const exp = st.off; let best = null;
     for (const x of ca) for (const y of cb) { const off = y.t - x.t, sc = (x.rise + y.rise) - Math.abs(off - exp) * 2; if (!best || sc > best.sc) best = { off, sc, ta: x.t }; }
-    st.off = best.off; st.offSrc = 'sekme sesi'; st.s.vsync = { off: st.off, src: 'sekme sesi' }; persist(); st.link = true; await fpSeek(0, best.ta, true); fpNote(`🔊 Eşlendi: sekme ${best.ta.toFixed(3)} sn (yandan). İki kare aynı anı gösteriyor mu, bak; gerekirse Bağ çöz → ±1 kare → 🔗 Eşle.`);
+    st.off = best.off; st.offSrc = 'sekme sesi'; st.s[FP2() === 'guide' ? 'vsyncG' : 'vsync'] = { off: st.off, src: 'sekme sesi' }; persist(); st.link = true; await fpSeek(0, best.ta, true); fpNote(`🔊 Eşlendi: sekme ${best.ta.toFixed(3)} sn (yandan). İki kare aynı anı gösteriyor mu, bak; gerekirse Bağ çöz → ±1 kare → 🔗 Eşle.`);
   } catch (e) { fpNote('🔊 Sesle eşlenemedi: ' + esc(e.message) + '. 🔗 Eşle ile elle eşle (top elden çıktığı kare).'); } finally { st.busy = false; } }
 /* ---- bırakış karesi: turuncu top lekesi parmak ucundan ayrıldığı ilk kare ---- */
 function fpBall(cv, pr, rr) { const W = cv.width, H = cv.height, g = cv.getContext('2d', { willReadFrequently: true }); const R0 = Math.max(4, rr * W), x0 = Math.max(0, Math.round(pr[0] * W - R0 * 2.6)), y0 = Math.max(0, Math.round(pr[1] * H - R0 * 2.6)), w = Math.min(W - x0, Math.round(R0 * 5.2)), h = Math.min(H - y0, Math.round(R0 * 5.2)); if (w < 4 || h < 4) return null;
@@ -17915,6 +17918,258 @@ function knChainSay(G, nm) { if (!G.chains.length) return `Kök neden haritası.
 let OZ_HEAD = null;
 if (typeof ozText === 'function') { const _ozT = ozText; ozText = function (g, txt) { if (OZ_HEAD && txt === 'Sonuç') arguments[1] = OZ_HEAD; return _ozT.apply(this, arguments); }; }
 if (typeof ozDocFrame === 'function') { const _ozF = ozDocFrame; ozDocFrame = function (Pl, t) { let x = Pl.scenes[0]; for (const q of Pl.scenes) if (t >= q.at) x = q; OZ_HEAD = x && x.intro ? 'Giriş' : x && x.kok ? 'Kök neden' : null; try { return _ozF.apply(this, arguments); } finally { OZ_HEAD = null; } }; }
+
+/* ===== v9.44 Kök neden v2 · Balistik (X/Y/Z) + 4 sütun (Kuvvet · Denge · Teknik · Balistik) + kuvvet mekanizmaları · etkiden köke dallanan ağaç =====
+   · Görünen sorundan başlanır: topun çemberdeki X (sağ-sol), Y (kısa-uzun) ve Z (ark / giriş) sapması.
+   · Her sorun nedenlerine dallanır, köke kadar iner; her basamak bu sporcunun ölçülen değeriyle ve "sen" diliyle yazılır.
+   · Yeni ölçüler: diz–ayak ucu, kalça/diz oranı, öne gidiş ve bırakıştaki öne hız, top–gövde mesafesi ve ön kol eğimi (itme),
+     topun altına giriş anı, kuvvet sürekliliği (tek seferde / iki zamanda), bırakış penceresi, çıkış noktası–şut gözü.
+   · En çok zarar veren kök "nereden başlamalı" olarak verilir (etki payı). İlke cümleleri drill değildir; çalışma planı antrenöre aittir. */
+const KM_C = new WeakMap(), KG_C = new WeakMap();
+const KM_PH = { dip: 'Çöküş (Dip)', yuk: 'Yükseliş', set: 'Tetik Noktası', rel: 'Bırakış' };
+function kmPhaseT(form, nm) { const i = form.phases.findIndex(p => p.name === nm); return i >= 0 ? phaseTimes(form)[i] : null; }
+/* çember düzleminde derinlik: hız dv değişince top kaç cm kayar */
+function kmRange(rel, vx, vy) { const a = -4.905, b = vy, c = rel[1] - RIM_H; const D = b * b - 4 * a * c; if (D < 0) return null; const t = (-b - Math.sqrt(D)) / (2 * a); return vx * t; }
+function kmDepthSens(fl, dv) { try { const k = (fl.v + dv) / fl.v; const r0 = kmRange(fl.rel, fl.vx, fl.vy), r1 = kmRange(fl.rel, fl.vx * k, fl.vy * k); return r0 != null && r1 != null ? (r1 - r0) * 100 : null; } catch (e) { return null; } }
+function kmMeasure(form, ctx, s) {
+  const c = KM_C.get(form); if (c && c.ver === APP.ver && performance.now() - c.at < 1500) return c.r;
+  const S = ctx.shootSide, G = S === 'R' ? 'L' : 'R', sg = SIDES[S] || 1;
+  const T = phaseTimes(form), ri = releaseIndex(form), N = T.length; const tRel = ri >= 0 ? T[ri] : T[N - 1];
+  let E = {}; try { E = syncSignals(s && form === s.cur ? s : null, form, ctx).ev || {}; } catch (e) { }
+  const tDip = E.tDip != null ? E.tDip : (kmPhaseT(form, KM_PH.dip) ?? T[Math.min(1, N - 1)]);
+  const tSet = kmPhaseT(form, KM_PH.set) ?? (ri > 0 ? T[ri - 1] : tRel);
+  const ev = t => evalForm(form, clamp(t, 0, T[N - 1]), ctx); const r = { tDip, tSet, tRel, E };
+  try { const eD = ev(tDip), J = eD.sk.J; const y = (eD.pose.bodyYaw || 0) * D2R, fw = [Math.sin(y), 0, Math.cos(y)];
+    const kz = X => vdot(vsub(J['kn' + X], J['toe' + X] || J['ballF' + X]), fw) * 100; r.kneeToe = (kz(S) + kz(G)) / 2;
+    const m = measure(eD, ctx); r.kneeDip = (m.kneeS + m.kneeG) / 2; r.hipKnee = m.hipFlex / Math.max(8, r.kneeDip); r.trunkDip = m.trunkLean; } catch (e) { }
+  try { const e0 = ev(0), eR = ev(tRel), eR0 = ev(tRel - 60); const cz = e => centerOfMass(e.sk)[2], pz = e => vlerp(e.sk.J.pelvis, vlerp(e.sk.J.anR, e.sk.J.anL, 0.5), 0.3)[2];
+    const eD = ev(tDip); r.jumpFwd = (pz(eR) - pz(e0)) * 100; r.comFwd = (cz(eR) - cz(e0)) * 100; r.vzRel = (pz(eR) - pz(eD)) / Math.max(0.12, (tRel - tDip) / 1000);
+    const eye = eR.sk.J['eye' + (ctx.eyeSide || S)], bR = eR.ball; if (bR && eye) { r.relEyeX = sg * (bR[0] - eye[0]) * 100; r.relEyeY = (bR[1] - eye[1]) * 100; } } catch (e) { }
+  try { const eS = ev(tSet), J = eS.sk.J; if (eS.ball) r.ballBody = (eS.ball[2] - J.chest[2]) * 100; const fa = vsub(J['wr' + S], J['el' + S]); r.forearm = Math.atan2(fa[2], Math.max(0.01, fa[1])) * R2D; } catch (e) { }
+  /* topun altına giriş: dipten sonra ön kolun dikleştiği, bileğin topun altına, dirseğin topun hizasına geldiği ilk an */
+  try { r.underBall = null; for (let t = tDip; t <= tRel + 1e-6; t += 10) { const e = ev(t); if (!e.ball || e.ballState !== 'held') continue; const J = e.sk.J, el = J['el' + S], wr = J['wr' + S], fa = vsub(wr, el);
+      const ang = Math.atan2(Math.hypot(fa[0], fa[2]), Math.max(0.001, fa[1])) * R2D; if (fa[1] > 0 && ang < 25 && wr[1] < e.ball[1] && Math.abs(el[2] - e.ball[2]) < 0.1) { r.underBall = t - tDip; r.ubH = (e.ball[1] - J['sh' + S][1]) * 100; break; } }
+    if (r.underBall == null) { r.underBall = tRel - tDip; r.ubNever = true; } } catch (e) { }
+  /* kuvvet sürekliliği: top yükselirken hızı düşüyor mu (iki zamanlı "çeek… bıraak") */
+  try { const t0 = Math.max(0, E.tBallLow != null ? E.tBallLow : tDip - 150); const ys = []; for (let t = t0; t <= tRel + 1e-6; t += 10) { const e = ev(t); ys.push(e.ball ? e.ball[1] : null); }
+    const v = []; for (let i = 1; i < ys.length; i++) v.push(ys[i] != null && ys[i - 1] != null ? (ys[i] - ys[i - 1]) / 0.01 : null);
+    const vv = v.filter(x => x != null); if (vv.length > 3) { const vmax = Math.max(0.05, ...vv); const i0 = v.findIndex(x => x != null && x > 0.5 * vmax); let vmin = vmax, slow = 0;
+      if (i0 >= 0) for (let i = i0; i < v.length - 1; i++) { if (v[i] == null) continue; vmin = Math.min(vmin, v[i]); if (v[i] < 0.35 * vmax) slow += 10; }
+      r.forceCont = Math.round(clamp(vmin / vmax, 0, 1) * 100); r.pauseMs = slow; }
+    const vm = s && form === s.cur && s.vmeas; if (vm && vm.pauseMs >= 100) { r.pauseMs = Math.max(r.pauseMs || 0, vm.pauseMs); r.forceCont = Math.min(r.forceCont ?? 100, 30); } } catch (e) { }
+  if (E.off != null) { r.win = E.off; r.winZone = E.zone; }
+  try { const rm = releaseMetrics(form, ctx); r.rel = rm; if (rm && rm.fl && rm.fl.ok) { r.T = rm.fl.T; r.entry = rm.entry; r.arc = rm.relAngle; r.margin = 45 * Math.sin(rm.entry * D2R) - 24; r.lateral = rm.lateral; r.latDir = rm.lateral - ((rm.rel[0] || 0) - (ctx.rimX || 0)) * 100; r.v = rm.fl.v; r.dDv = kmDepthSens(rm.fl, 0.1); } } catch (e) { }
+  r.yRisk = (r.vzRel || 0) * (r.T || 0.9) * 100;
+  KM_C.set(form, { ver: APP.ver, at: performance.now(), r }); return r; }
+/* sütunlar */
+const KM_PIL = { kuvvet: '💪 Kuvvet', denge: '⚖ Denge', teknik: '🎯 Teknik', balistik: '🏀 Balistik' };
+const KM_PK = { kuvvet: ['kneeS', 'kneeG', 'hipFlex', 'jump', 'jumpMax', 'load', 'heelS', 'hipKnee', 'kneeToe', 'underBall', 'forceCont', 'win', 'speed', 'rhythm'], denge: ['stance', 'stagger', 'comZ', 'weightR', 'trunkLean', 'headFwd', 'plvDropM', 'toeS', 'jumpFwd', 'driftZ', 'driftX', 'footLag', 'landKnee', 'hipLine', 'kyphosis', 'lordosis'], balistik: ['balX', 'balY', 'balZ', 'relAngle', 'relH', 'entry', 'apex', 'lateral', 'spinTilt'] };
+const kmPil = k => KM_PK.kuvvet.includes(k) ? 'kuvvet' : KM_PK.denge.includes(k) ? 'denge' : KM_PK.balistik.includes(k) ? 'balistik' : 'teknik';
+const kmN = (v, d = 0) => v == null || !isFinite(v) ? '?' : (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('tr-TR');
+/* yeni ölçüler: eşik, yön (+1 yalnız fazlası, −1 yalnız azı hatalı), evre, sen dili */
+const KM_DEF = [
+  { k: 'kneeToe', ph: 'dip', y: 4, r: 8, bad: 1, lab: 'Diz – ayak ucu (çöküş)', u: 'cm', say: d => d > 0 ? 'çöküşte dizlerin ayak ucunu geçiyor' : 'dizlerin ayak ucunun gerisinde', val: (a, b) => `${kmN(a)} cm, ideal ${kmN(b)} cm` },
+  { k: 'hipKnee', ph: 'dip', y: 0.15, r: 0.3, bad: -1, lab: 'Kalça / diz oranı (çöküş)', u: '', say: d => d < 0 ? 'gücü kalçadan değil dizden alıyorsun' : 'kalça fazla, dizler az çalışıyor', val: (a, b) => `oran ${kmN(a, 2)}, ideal ${kmN(b, 2)}` },
+  { k: 'jumpFwd', ph: 'rel', y: 6, r: 12, bad: 0, lab: 'Öne gidiş (bırakışa kadar)', u: 'cm', say: d => d > 0 ? 'öne sıçrıyorsun' : 'geriye kaçıyorsun', val: a => `bırakışa kadar ${kmN(Math.abs(a))} cm ${a >= 0 ? 'öne' : 'geriye'}; doğrusu yerinde yükselmek` },
+  { k: 'underBall', ph: 'yuk', y: 60, r: 120, bad: 1, lab: 'Topun altına giriş (dipten sonra)', u: 'ms', say: d => d > 0 ? 'topun altına geç giriyorsun' : 'topun altına erken giriyorsun', val: (a, b, m) => m && m.ubNever ? `bırakışa kadar tam altına girmiyorsun; ideal dipten ${kmN(b)} ms sonra` : `dipten ${kmN(a)} ms sonra, ideal ${kmN(b)} ms` },
+  { k: 'ballBody', ph: 'set', y: 6, r: 12, bad: 1, lab: 'Top – gövde mesafesi (tetik)', u: 'cm', say: d => d > 0 ? 'top gövdenden uzak; şut atmak değil itmek oluyor' : 'top gövdene fazla yakın', val: (a, b) => `${kmN(a)} cm, ideal ${kmN(b)} cm` },
+  { k: 'forearm', ph: 'set', y: 10, r: 20, bad: 1, lab: 'Ön kol eğimi (tetik, + öne)', u: '°', say: d => d > 0 ? 'ön kolun öne yatık; kuvvet topu yukarı değil ileri gönderiyor' : 'ön kolun geriye yatık', val: (a, b) => `${kmN(a)}°, ideal ${kmN(b)}°` },
+  { k: 'forceCont', ph: 'set', y: 20, r: 35, bad: -1, lab: 'Kuvvet sürekliliği', u: '%', say: d => d < 0 ? 'kuvveti tek seferde değil iki zamanda veriyorsun ("çeek… bıraak")' : 'kuvvet tek seferde', val: (a, b, m) => `süreklilik %${kmN(a)}, ideal %${kmN(b)}${m && m.pauseMs >= 60 ? `; top ${kmN(m.pauseMs)} ms yavaşlıyor` : ''}` },
+  { k: 'win', ph: 'rel', y: 40, r: 90, bad: 0, lab: 'Bırakış penceresi (yeşil = 0)', u: 'ms', say: d => d < 0 ? 'topu en verimli anından önce, güç bitmeden bırakıyorsun' : 'topu en verimli anından sonra, güç bittikten sonra bırakıyorsun', val: a => `yeşil pencereden ${kmN(Math.abs(a))} ms ${a < 0 ? 'erken' : 'geç'}` },
+  { k: 'relEyeX', ph: 'rel', y: 5, r: 10, bad: 0, lab: 'Çıkış noktası – şut gözü (yatay)', u: 'cm', say: d => d > 0 ? 'top şut gözünün hattının dışından çıkıyor' : 'top şut gözünün hattının içinden, başın önünden çıkıyor', val: (a, b) => `${kmN(Math.abs(a))} cm ${a >= 0 ? 'dışta' : 'içte'}, ideal ${kmN(b)} cm` },
+  { k: 'relEyeY', ph: 'rel', y: 8, r: 15, bad: -1, lab: 'Çıkış noktası – şut gözü (dikey)', u: 'cm', say: d => d < 0 ? 'top göz hizasına göre alçaktan çıkıyor' : 'top yüksekten çıkıyor', val: (a, b) => `gözün ${kmN(a)} cm üstü, ideal ${kmN(b)} cm` }];
+const KM_BY = Object.fromEntries(KM_DEF.map(d => [d.k, d]));
+const KN_RULES2 = [
+  { f: 'hipKnee', sign: -1, t: ['kneeToe', 'trunkLean', 'comZ', 'jumpFwd', 'driftZ'], why: 'gücü kalçadan değil dizden aldığın için dizler öne gidiyor, ağırlık da onlarla öne taşınıyor' },
+  { f: 'kneeToe', sign: 1, t: ['comZ', 'jumpFwd', 'trunkLean', 'driftZ', 'heelS'], why: 'dizler ayak ucunu geçince ağırlık parmak uçlarına biniyor; düşmemek için öne sıçrıyorsun' },
+  { f: 'kneeS', sign: -1, t: ['trunkLean', 'ballBody', 'underBall', 'forceCont', 'hipKnee', 'relEyeY', 'jumpFwd'], why: 'dizler güç üretmeye yetmediği için gücü gövdeyle ve kolla arıyorsun' },
+  { f: 'kneeS', sign: 1, t: ['underBall', 'win', 'forceCont'], why: 'çöküş çok derin; yukarı yol uzadığı için topun altına geç giriliyor' },
+  { f: 'trunkLean', sign: 1, t: ['jumpFwd', 'ballBody', 'forearm', 'relAngle', 'relEyeY'], why: 'öne eğilen gövde sıçramayı da öne çeviriyor; top gövdenin önünde kalıyor' },
+  { f: 'comZ', sign: 1, t: ['jumpFwd', 'kneeToe'], why: 'ağırlık önde olduğu için kalkış da öne doğru oluyor' },
+  { f: 'jumpFwd', sign: 1, t: ['relAngle', 'balY', 'driftZ', 'ballBody', 'forearm'], why: 'öne sıçrayınca kuvvetin bir kısmı yukarı değil ileri gidiyor; ark düşüyor ve top ileri-geri (Y) doğrultusunda oynuyor' },
+  { f: 'jumpFwd', sign: -1, t: ['relAngle', 'balY', 'driftZ'], why: 'geriye kaçınca kuvvetin bir kısmı geri gidiyor; mesafeyi kol tamamlamak zorunda kalıyor' },
+  { f: 'ballBody', sign: 1, t: ['relAngle', 'forearm', 'elbowAng', 'speed', 'spin', 'balZ', 'balY'], why: 'top gövdeden uzak olunca kol topu yukarı değil ileri itiyor; şut atmak değil itmek oluyor' },
+  { f: 'forearm', sign: 1, t: ['relAngle', 'balZ', 'spin', 'wrist'], why: 'ön kol öne yatık olduğu için kuvvet topu yukarı değil ileri gönderiyor' },
+  { f: 'underBall', sign: 1, t: ['ballBody', 'forearm', 'forceCont', 'rhythm', 'relAngle', 'win', 'relEyeY'], why: 'topun altına geç girince kuvveti toplayacak yol kısalıyor; top öne itiliyor ya da iki zamanda atılıyor' },
+  { f: 'forceCont', sign: -1, t: ['speed', 'win', 'balY', 'relAngle', 'rhythm'], why: 'kuvvet iki zamanda verilince bacağın gücü kola eksik geçiyor; her şutta farklı kuvvet kısa-uzun oynama demek' },
+  { f: 'win', t: ['relAngle', 'speed', 'balY', 'balZ'], why: 'bırakış kuvvetin en verimli anını kaçırıyor' },
+  { f: 'relEyeX', t: ['balX', 'spinTilt', 'flare'], why: 'top şut gözünün hattından çıkmayınca nişan hattı ile şut hattı ayrışıyor' },
+  { f: 'relEyeY', sign: -1, t: ['relAngle', 'balZ'], why: 'top alçaktan çıkınca ark düşüyor' },
+  { f: 'relAngle', sign: -1, t: ['balZ', 'balY'], why: 'düşük ark çembere girişi daraltıyor; kuvvetteki küçük farklar doğrudan kısa-uzun hataya dönüşüyor' },
+  { f: 'relAngle', sign: 1, t: ['balZ', 'balY'], why: 'çok dik ark mesafe kontrolünü zorlaştırıyor' },
+  { f: 'speed', t: ['balY'], why: 'çıkış hızı mesafeyi belirliyor' },
+  { f: 'spinTilt', t: ['balX'], why: 'yan dönüş topu çemberde yana kaçırıyor' },
+  { f: 'flare', t: ['balX', 'relEyeX'], why: 'dirsek dışa açılınca top şut hattından çıkıyor' },
+  { f: 'elbowAlign', t: ['balX', 'relEyeX'], why: 'dirsek topun altında olmayınca top yana sapıyor' },
+  { f: 'ballX', f0: true, t: ['relEyeX', 'balX'], why: 'top şut hattının dışında başlıyor' },
+  { f: 'ballY', f0: true, sign: -1, t: ['underBall', 'forceCont'], why: 'top alçak başladığı için yukarı yolu uzuyor; kuvvet iki zamana bölünüyor' },
+  { f: 'weightR', t: ['balX'], why: 'ağırlık bir ayağa bindiği için gövde ve şut hattı yana kayıyor' },
+  { f: 'shLine', t: ['balX'], why: 'omuz hattı potaya dönük olmadığı için şut hattı yana kayıyor' },
+  { f: 'rhythm', t: ['balY', 'win'], why: 'bırakış zamanı kuvvetin akışıyla uyuşmuyor' }];
+const KM_MERGE = { entry: 'balZ', apex: 'balZ', lateral: 'balX' };
+/* ilke: kökün doğrusu (drill değil, tespitin karşılığı) */
+const KN_ILKE = {
+  hipKnee: 'Öne eğilmemek için güç dizden değil kalçadan gelmeli.', kneeToe: 'Öne eğilmemek için güç dizden değil kalçadan gelmeli; dizler ayak ucunu geçmemeli.',
+  kneeS: 'Güç bacaktan gelmeli; dizler yeterince çalışmazsa gövde ve kol onun yerine çalışır.', trunkLean: 'Gövde dik kalırsa kuvvet yukarı gider.', comZ: 'Ağırlık ayak ortasında olmalı.',
+  jumpFwd: 'Çıktığın yere in: kuvvet ileri değil yukarı gitmeli.', ballBody: 'Top gövdeye yakın, ön kol dik olmalı: şut itilmez, atılır.', forearm: 'Top gövdeye yakın, ön kol dik olmalı: şut itilmez, atılır.',
+  underBall: 'Topun altına ne kadar erken girersen kuvvet sorunu o kadar azalır.', forceCont: 'Kuvvet tek seferde ve kesintisiz verilmeli ("guuum"), iki zamanda değil ("çeek… bıraak").',
+  win: 'Her şutçunun kuvvette en verimli olduğu bir bırakış anı vardır; bırakış o pencereye denk gelmeli.', relEyeX: 'Çıkış noktası şut gözünün hattında olmalı (baş parmak kaşta).',
+  relEyeY: 'Top göz hizasının üstünden çıkmalı; uzak mesafede gücü baş üstünden toplamak zor olduğu için topun altına erken girmek gerekir.',
+  ballY: 'Top kalça ile göğüs arasında, yukarı yola hazır başlamalı.', ballX: 'Top şut hattında başlamalı.', elbowAlign: 'Dirsek topun altında olmalı.', flare: 'Dirsek topun altında olmalı.',
+  stance: 'Denge tabanı iki ayağa eşit yayılmalı.', weightR: 'Ağırlık iki ayağa eşit binmeli.', kneeG: 'İki bacak eşit itmeli.', contact: 'Top avuçta değil parmak yastıklarında durmalı.', rhythm: 'Kuvvet tek akışta, bacaktan bileğe sırayla gitmeli.' };
+/* ---------- grafik: eski düğümler + yeni ölçüler + balistik ---------- */
+{ const _kgBase = knGraph; knGraph = function (s, ctx) { s = s || session(); ctx = ctx || getCtx(); const ck = KG_C.get(s.cur); if (ck && ck.ver === APP.ver && ck.ideal === s.ideal && performance.now() - ck.at < 1500) return ck.G;
+  const G0 = _kgBase(s, ctx); const A = s.cur, N = A.phases.length, ri = releaseIndex(A), tA = phaseTimes(A);
+  const piOf = ph => { const nm = KM_PH[ph]; let i = A.phases.findIndex(q => q.name === nm); if (i < 0) i = ph === 'dip' ? Math.min(1, N - 1) : ph === 'yuk' ? Math.min(2, N - 1) : ph === 'set' ? Math.max(0, ri - 1) : Math.max(0, ri); return i; };
+  const nodes = G0.nodes.filter(n => !KM_MERGE[n.k] && !(n.k === 'kneeG' && G0.nodes.some(q => q.k === 'kneeS'))); let mA = {}, mB = {};
+  try { mA = kmMeasure(A, ctx, s); mB = Object.assign({}, kmMeasure(s.ideal, ctx, null), { jumpFwd: 0, vzRel: 0, yRisk: 0 }); } catch (e) { console.warn('kök ölçüler', e); }
+  for (const d of KM_DEF) { const a = mA[d.k], b = mB[d.k]; if (a == null || b == null || !isFinite(a) || !isFinite(b)) continue; const diff = a - b; if ((d.bad === 1 && diff <= 0) || (d.bad === -1 && diff >= 0)) continue; const ad = Math.abs(diff); if (ad <= d.y) continue;
+    const pi = piOf(d.ph), ph = (A.phases[pi] || {}).name || ''; const r = { k: d.k, label: d.lab, level: ad > d.r ? 'bad' : 'warn', diff, a, b, u: d.u };
+    nodes.push({ k: d.k, id: d.k, ph, pi, ta: tA[pi] || 0, r, sev: ad / d.r, reg: d.ph === 'dip' ? 'diz' : d.ph === 'rel' ? 'top' : 'kol', txt: d.say(diff), val: d.val(a, b, mA), km: true }); }
+  /* balistik: görünen sorun */
+  const relPi = N + 3, relPh = (A.phases[ri] || A.phases[N - 1] || {}).name || ''; const bal = [];
+  { const x = (mA.latDir ?? mA.lateral ?? 0) - (mB.latDir ?? mB.lateral ?? 0), ax = Math.abs(x); const st = nodes.find(n => n.k === 'spinTilt'); if (ax > 5 || st) bal.push({ k: 'balX', sev: Math.max(ax / 10, st ? st.sev * 0.8 : 0), txt: x >= 0 ? 'top çemberde sağa kaçıyor' : 'top çemberde sola kaçıyor', val: `${ax > 30 ? '30 cm’den fazla (kaba tahmin)' : '~' + kmN(ax) + ' cm (tahmini)'}${st ? '; yan dönüş var' : ''}`, a: mA.lateral, b: mB.lateral, u: 'cm' }); }
+  { const y = (mA.yRisk ?? 0) - (mB.yRisk ?? 0), fc = nodes.find(n => n.k === 'forceCont'), sv = Math.max(Math.abs(y) / 30, fc ? fc.sev * 0.8 : 0); if (Math.abs(y) > 15 || fc) bal.push({ k: 'balY', sev: sv, txt: 'top kısa-uzun oynuyor (Y)', val: Math.abs(y) > 15 ? `bırakışta ${y > 0 ? 'öne' : 'geriye'} hızın ${kmN(Math.abs(mA.vzRel || 0), 2)} m/s; kolla telafi edilmezse top ~${kmN(Math.abs(y))} cm ${y > 0 ? 'uzun' : 'kısa'} gider` : 'kuvvet her şutta aynı verilemiyor', a: mA.yRisk, b: mB.yRisk, u: 'cm' }); }
+  { const z = (mA.entry ?? 0) - (mB.entry ?? 0); if (mA.entry != null && mB.entry != null && Math.abs(z) > 4) bal.push({ k: 'balZ', sev: Math.abs(z) / 8, txt: z < 0 ? 'ark düşük; top çembere yassı giriyor (Z)' : 'ark çok dik (Z)', val: `giriş açısı ${kmN(mA.entry)}°, ideal ${kmN(mB.entry)}°; ön-arka hata payı ${mA.margin > 0 ? kmN(mA.margin) + ' cm' : 'yok (top çembere temiz giremiyor)'}, ideal ${kmN(Math.max(0, mB.margin))} cm`, a: mA.entry, b: mB.entry, u: '°' }); }
+  for (const b of bal) nodes.push({ k: b.k, id: b.k, ph: relPh, pi: relPi, ta: tA[ri] || 0, r: { k: b.k, label: b.txt, level: b.sev > 1 ? 'bad' : 'warn', diff: (b.a ?? 0) - (b.b ?? 0), a: b.a, b: b.b, u: b.u }, sev: b.sev, reg: 'top', txt: b.txt, val: b.val, km: true, bal: true });
+  for (const n of nodes) { n.sevC = Math.min(3, n.sev); n.pil = kmPil(n.k); if (!n.val && n.r && !n.txt) n.val = `${(CU_NAME[n.k] || knLab(n.r)).toLocaleLowerCase('tr-TR')} ${docNum(n.r.a, n.r.u)}, ideal ${docNum(n.r.b, n.r.u)}`; }
+  /* bağlar: eski kurallar (birleşen hedefler balistiğe) + yeni kurallar */
+  const edges = []; const add = (a, b, why) => { if (a !== b && b.pi >= a.pi && !edges.some(e => (e.a === a && e.b === b) || (e.a === b && e.b === a) || (e.a.k === b.k && e.b.k === a.k))) edges.push({ a, b, why }); };
+  for (const ru of KN_RULES.concat(KN_RULES2)) for (const a of nodes) { if (a.k !== ru.f || (ru.f0 && !a.f0) || (ru.sign && Math.sign(a.r.diff) !== ru.sign)) continue; const tg = ru.t.map(k => KM_MERGE[k] || k);
+    for (const b of nodes) if (tg.includes(b.k)) add(a, b, ru.why); }
+  const inc = n => edges.filter(e => e.b === n), out = n => edges.filter(e => e.a === n); const why = (a, b) => (edges.find(e => e.a === a && e.b === b) || {}).why || '';
+  const W = n => n.sevC * (n.pil === 'balistik' ? 1.5 : 1); const imp = n => { let s0 = 0; const seen = new Set([n]); let fr = [[n, 0]]; while (fr.length) { const [m, d] = fr.shift(); s0 += W(m) * 0.85 ** d; for (const e of out(m)) if (!seen.has(e.b)) { seen.add(e.b); fr.push([e.b, d + 1]); } } return s0; };
+  nodes.forEach(n => n.imp = imp(n));
+  const roots = nodes.filter(n => out(n).length && !inc(n).length).sort((x, y) => y.imp - x.imp);
+  /* etkiden köke ağaç (dallanır) */
+  const up = (n, d, used) => { const ps = []; if (d < 4) for (const a of inc(n).map(e => e.a).sort((x, y) => y.imp - x.imp)) { if (used.has(a.k)) continue; ps.push(a); used.add(a.k); if (ps.length >= (d === 0 ? 3 : 2)) break; } return { n, kids: ps.map(p => Object.assign(up(p, d + 1, used), { why: why(p, n) })) }; };
+  let eff = nodes.filter(n => n.bal).sort((x, y) => y.sev - x.sev); if (!eff.length) eff = nodes.filter(n => inc(n).length && !out(n).length).sort((x, y) => y.sev - x.sev).slice(0, 2);
+  const tree = eff.map(n => up(n, 0, new Set([n.k])));
+  const rootOf = n => { let cur = n, w = '', g = 0; while (g++ < 10) { const e = inc(cur).sort((x, y) => y.a.imp - x.a.imp)[0]; if (!e) break; w = e.why; cur = e.a; } return cur === n ? null : { node: cur, why: w }; };
+  /* zincirler (belgesel kartları için): ağacın en etkili kolu, kökten etkiye */
+  const chains = []; for (const t of tree) { const c = [t.n]; let cur = t; while (cur.kids && cur.kids.length) { cur = cur.kids[0]; c.unshift(cur.n); } if (c.length >= 2) chains.push(c); }
+  for (const r of roots) { if (chains.length >= 3) break; if (chains.some(c => c.includes(r))) continue; const c = [r]; let cur = r, g = 0; while (g++ < 6) { const nx = out(cur).map(e => e.b).filter(b => !c.includes(b)).sort((x, y) => y.imp - x.imp)[0]; if (!nx) break; c.push(nx); cur = nx; } if (c.length >= 2) chains.push(c); }
+  const start = roots[0] || nodes.slice().sort((x, y) => y.imp - x.imp)[0] || null; const totR = roots.reduce((a, r) => a + r.imp, 0) || (start ? start.imp : 1);
+  const pil = {}; for (const k in KM_PIL) pil[k] = { n: 0, sev: 0 }; for (const n of nodes) { pil[n.pil].n++; pil[n.pil].sev += n.sevC; } const ps = Object.values(pil).reduce((a, x) => a + x.sev, 0) || 1; for (const k in pil) pil[k].pct = Math.round(pil[k].sev / ps * 100);
+  const startChain = []; if (start) { let cur = start, g = 0; while (g++ < 4) { const nx = out(cur).map(e => e.b).filter(b => !startChain.includes(b) && b !== start).sort((x, y) => (y.bal ? 9 : 0) + y.imp - ((x.bal ? 9 : 0) + x.imp))[0]; if (!nx) break; startChain.push(nx); cur = nx; } }
+  const G = { nodes, edges, chains: chains.slice(0, 3), why, rootOf, inc, out, tree, roots, start, startChain, share: start ? Math.round(start.imp / totR * 100) : 0, pil, mA, mB };
+  KG_C.set(s.cur, { ver: APP.ver, ideal: s.ideal, at: performance.now(), G }); return G; }; }
+/* ---------- sen dili ---------- */
+const kmSay = n => n.txt || knPhrase(n);
+const kmVal = n => n.val || '';
+const kmStep = n => `${knUp1(kmSay(n))}${kmVal(n) ? ` (${kmVal(n)})` : ''}`;
+const kmIlke = n => n && (KN_ILKE[n.k] || '');
+function kmStatic(G) { const j = G.nodes.find(n => n.k === 'jumpFwd' && n.r.diff > 0 && (n.r.level === 'bad' || n.r.a >= 8)); return j ? 'Durarak attığın bu şut, öne sıçrama yüzünden hareketli şut gibi davranıyor: kuvveti ve dengeyi aynı anda yönetmek zorunda kalıyorsun.' : ''; }
+/* belgesel anlatımı: görünen sorundan köke */
+knChainSay = function (G, nm) {
+  const T = (G.tree || []).slice(0, 2); if (!T.length && !(G.chains || []).length) return `Kök neden haritası. ${nm ? trGen(nm) + ' bu şutunda' : 'Bu şutta'} bulgular birbirine bağlı görünmüyor; her biri kendi yerinde değerlendirilmeli.`;
+  const out = ['Kök neden haritası.']; const v = n => kmVal(n) ? ` (${kmVal(n)})` : '';
+  T.forEach((t, ti) => { out.push(`${ti ? 'İkinci görünen sorun' : 'Görünen sorun'}: ${kmSay(t.n)}${v(t.n)}.`); if (!t.kids.length) return; const k = t.kids[0];
+    let s0 = `Nedeni: ${kmSay(k.n)}; ${k.why}.`; let c = k, g = 0; while (c.kids && c.kids.length && g++ < 3) { const p = c.kids[0]; s0 += (p.kids && p.kids.length) ? ` Onun nedeni: ${kmSay(p.n)}.` : ` Kök neden: ${kmSay(p.n)}${v(p.n)}.`; c = p; } out.push(s0);
+    if (t.kids[1]) out.push(`Ayrıca ${kmSay(t.kids[1].n)}.`); });
+  const st = kmStatic(G); if (st) out.push(st);
+  if (G.start) out.push(`Başlangıç noktası: ${kmSay(G.start)}${kmVal(G.start) ? ` (${kmVal(G.start)})` : ''}. Bulguların yaklaşık yüzde ${G.share}'i buradan geliyor${(G.startChain || []).length ? `; yol açtığı: ${G.startChain.slice(0, 3).map(kmSay).join(', ')}` : ''}. ${kmIlke(G.start)}`);
+  return out.join(' ').replace(/\s+/g, ' ').trim(); };
+/* ---------- rapor bölümü ---------- */
+function kmTreeHTML(t, d) { const n = t.n; return `<li class="kt${d ? '' : ' e'}"><span class="kp ${n.pil}">${KM_PIL[n.pil].split(' ')[0]}</span> <b>${esc(knUp1(kmSay(n)))}</b>${kmVal(n) ? ` <span class="kv2">(${esc(kmVal(n))})</span>` : ''}${t.why ? `<div class="kw">↳ ${esc(knUp1(t.why))}</div>` : ''}${t.kids && t.kids.length ? `<ul>${t.kids.map(k => kmTreeHTML(k, d + 1)).join('')}</ul>` : (d ? ' <span class="kr">· kök</span>' : '')}</li>`; }
+kokNedenHTML = function (s, level) { try { s = s || session(); const G = knGraph(s); const nm = player().name || 'Sporcu'; const mA = G.mA || {}, mB = G.mB || {}; const veli = level === 'veli';
+    const css = `<style>.kn2{margin:14px 0;padding:12px 14px;border:1px solid #d9d4c7;border-radius:10px}.kn2 h3{margin:0 0 6px}.kn2 p{font-size:13px;margin:0 0 8px}.kn2 .pil{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 10px}.kn2 .pil div{border-radius:8px;padding:6px 8px;background:#f6f4ee;font-size:12px}.kn2 .pil b{display:block;font-size:18px}.kn2 .pil i{display:block;height:5px;border-radius:3px;background:#d98200;margin-top:4px}
+      .kn2 .bal{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 10px}.kn2 .bal div{border:1px solid #e3ddd0;border-radius:8px;padding:6px 8px;font-size:12px}.kn2 .bal b{display:block;font-size:13px}.kn2 .bal .b-bad{border-color:#d92b2d;background:#fff4f3}.kn2 .bal .b-warn{border-color:#c49100;background:#fffaee}
+      .kn2 ul{margin:4px 0 4px 16px;padding:0;font-size:13px}.kn2 li{margin:3px 0;list-style:none}.kn2 li.e>b{color:#b3261e}.kn2 .kv2{color:#555;font-size:12px}.kn2 .kw{color:#6b6458;font-size:12px}.kn2 .kr{color:#7a4c00;font-weight:700;font-size:12px}.kn2 .kp{display:inline-block;width:18px}
+      .kn2 .st{border-left:4px solid #d98200;background:#fff8ec;padding:8px 10px;border-radius:0 8px 8px 0;margin:8px 0;font-size:13.5px}.kn2 table{width:100%;border-collapse:collapse;font-size:12px}.kn2 td,.kn2 th{padding:4px 5px;border-bottom:1px solid #eceef1;text-align:right}.kn2 td:first-child,.kn2 th:first-child{text-align:left}</style>`;
+    const pl = Object.keys(KM_PIL).map(k => `<div><span>${KM_PIL[k]}</span><b>%${G.pil[k].pct}</b><i style="width:${Math.max(4, G.pil[k].pct)}%;${k === 'balistik' ? 'background:#3a7bd5' : ''}"></i><span style="color:#777">${G.pil[k].n} bulgu</span></div>`).join('');
+    const bn = k => G.nodes.find(n => n.k === k); const bx = (k, t, ok, txt) => { const n = bn(k); return `<div class="b-${n ? n.r.level : 'ok'}"><b>${t}</b>${n ? esc(knUp1(kmSay(n))) + '<br><span style="color:#555">' + esc(kmVal(n)) + '</span>' : esc(ok)}${txt ? `<br><span style="color:#777">${esc(txt)}</span>` : ''}</div>`; };
+    const balH = `<div class="bal">${bx('balX', 'X · sağ-sol', 'Çizgide; yana sapma belirgin değil')}${bx('balY', 'Y · kısa-uzun', 'Derinlik riski belirgin değil', mA.dDv != null ? `hız 0,1 m/s değişirse top ~${kmN(Math.abs(mA.dDv))} cm kayar` : '')}${bx('balZ', 'Z · ark / giriş', 'Ark ideale yakın', mA.arc != null ? `bırakış ${kmN(mA.arc)}° (ideal ${kmN(mB.arc)}°)` : '')}</div>`;
+    const tr = (G.tree || []).length ? `<ul>${G.tree.map(t => kmTreeHTML(t, 0)).join('')}</ul>` : `<p>Bu şutta bulgular birbirine bağlı görünmüyor; her biri kendi yerinde değerlendirilmeli.</p>`;
+    const st = G.start ? `<div class="st"><b>Nereden başlamalı:</b> ${esc(knUp1(kmSay(G.start)))}${kmVal(G.start) ? ` (${esc(kmVal(G.start))})` : ''}. Bulguların yaklaşık <b>%${G.share}</b>'i bu kökten geliyor.${(G.startChain || []).length ? `<br><b>Yol açtığı:</b> ${G.startChain.map(n => esc(kmSay(n))).join(' → ')}` : ''}${kmIlke(G.start) ? `<br><b>İlke:</b> ${esc(kmIlke(G.start))}` : ''}${kmStatic(G) ? `<br>${esc(kmStatic(G))}` : ''}</div>` : '';
+    const rows = KM_DEF.filter(d => mA[d.k] != null && mB[d.k] != null).map(d => { const n = bn(d.k); return `<tr><td>${esc(d.lab)}</td><td>${kmN(mA[d.k], d.u === '' ? 2 : 0)}${d.u}</td><td>${kmN(mB[d.k], d.u === '' ? 2 : 0)}${d.u}</td><td class="${n ? n.r.level : 'ok'}">${n ? (n.r.level === 'bad' ? 'belirgin' : 'hafif') : 'ideale yakın'}</td></tr>`; }).join('');
+    const extra = mA.vzRel != null ? `<tr><td>Bırakışta öne hız</td><td>${kmN(mA.vzRel, 2)} m/s</td><td>${kmN(mB.vzRel, 2)} m/s</td><td></td></tr>` : '';
+    return `${css}<div class="sec kn2 kn-map" style="page-break-inside:avoid"><h3>Kök neden ağacı · ${esc(nm)}</h3><p>${esc(KN_DEF)} Ağaç, topun çemberde görünen sapmasından (balistik) başlar ve nedenlerine, oradan köke iner. Değerler bu sporcunun ölçümleridir; bu bölüm tespittir, çalışma planı antrenöre aittir.</p>
+      <div class="pil">${pl}</div>${balH}${tr}${st}${veli ? '' : `<h4 style="margin:10px 0 4px">Kuvvet mekanizmaları</h4><table><tr><th>Ölçü</th><th>Mevcut</th><th>İdeal</th><th></th></tr>${rows}${extra}</table>`}</div>`; } catch (e) { console.warn('kök neden v2', e); return ''; } };
+
+/* ===== v9.44 Tek rapor · tek belgesel (fotoğraf + 3B figür) · üçüncü kamera (destek eli tarafı) =====
+   · Tek rapor: 1 Giriş → 2 Fotoğraflar → 3 Hatalı anlar → 4 Yazılı analiz (aşağıdan yukarıya, gerçek kare kesitleriyle) → 5 Kök neden ağacı → 6 Ölçüm ekleri.
+   · Tek belgesel: fotoğraflı belgesele 3B figür sahneleri eklenir (şutun etrafında dönüş, kök nedenin göründüğü anda yakın dönüş) ve
+     "Kök neden ağacı" sahnesi (topun uçuşundan başlayıp köke inen dallar). Video türü seçimi kalktı.
+   · Üçüncü kamera: SkillSet'te "Şut · destek eli tarafı" videosu saklanır; "Kare seç" penceresinde sağ oynatıcı Önden ↔ Destek eli değiştirilir. */
+/* ---------- kesit: gerçek karede (iskelet çizili) eklem çevresi ---------- */
+const TK_J = { ayak: 'an', diz: 'kn', govde: 'pelvis', tutus: 'wr', kol: 'el', el: 'wr', top: 'wr', ritim: 'pelvis', inis: 'an' };
+function tkCrop(s, ph, reg, size = 320) { try { const ctx = getCtx(), S = ctx.shootSide; const it = (FR.cache[s.id] || []).find(x => x.name === ph && !x.extra && x.img); const c = it && frCalibFor(s, it), pr = c && frPair(s, ph, ctx); if (!pr) return null;
+    const jk = TK_J[reg] || 'pelvis', J = pr.evA.sk.J, P = J[jk] || J[jk + S]; if (!P) return null; const cam = new Camera(c.cam); cam.setup(c.w, c.h); const q = cam.proj(P); if (!q || q[2] < 0.1) return null;
+    const rr = frRender(it, s, it.w, { maxDev: 3 }); const cx = q[0] * it.w / c.w, cy = q[1] * it.h / c.h, half = it.h * (reg === 'ayak' || reg === 'inis' ? 0.13 : 0.16);
+    const o = document.createElement('canvas'); o.width = o.height = size; const g = o.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, size, size); g.drawImage(rr.cv, cx - half, cy - half, half * 2, half * 2, 0, 0, size, size); return o.toDataURL('image/jpeg', 0.85); } catch (e) { return null; } }
+function tkFigCrop(s, ta, reg, size = 320) { try { const ctx = getCtx(), S = ctx.shootSide, ev = evalForm(s.cur, ta, ctx), J = ev.sk.J, jk = TK_J[reg] || 'pelvis', P = J[jk] || J[jk + S]; if (!P) return null;
+    return captureView(s.cur, ta, S === 'R' ? 90 : -90, s.ideal, mapTime(ta, s.cur, s.ideal, 'anchor', ctx), size, size, null, { yaw: S === 'R' ? 90 : -90, pitch: 6, fov: 38, dist: ctx.dims.H * 0.75, target: P }); } catch (e) { return null; } }
+/* ---------- tek rapor ---------- */
+var TK_NOKN = false;
+{ const _knH = kokNedenHTML; kokNedenHTML = function () { return TK_NOKN ? '' : _knH.apply(this, arguments); }; }
+function tkSplit(h) { const i0 = h.indexOf('<main>'), i1 = h.lastIndexOf('<footer>'); if (i0 < 0 || i1 < 0) return null; const pre = h.slice(0, i0 + 6), main = h.slice(i0 + 6, i1), post = h.slice(i1);
+  const ce = main.indexOf('<div class="cover">'); let coverEnd = -1; if (ce >= 0) { let d = 0, i = ce; const re = /<\/?div\b/g; re.lastIndex = ce; let m; while ((m = re.exec(main))) { d += m[0] === '<div' ? 1 : -1; if (d === 0) { coverEnd = main.indexOf('>', m.index) + 1; break; } } }
+  const cover = coverEnd > 0 ? main.slice(ce, coverEnd) : ''; const rest = coverEnd > 0 ? main.slice(coverEnd) : main; const parts = rest.split(/(?=<h2[\s>])/); const lead = /^<h2/.test(parts[0]) ? '' : parts.shift();
+  return { pre, cover, lead, secs: parts.map(x => ({ t: (x.match(/<h2[^>]*>([\s\S]*?)<\/h2>/) || [, ''])[1].replace(/<[^>]+>/g, ''), h: x })), post }; }
+function tkWritten(s) { const ctx = getCtx(); let K = {}; try { K = rootCause(s, ctx); } catch (e) { } let G = null; try { G = knGraph(s, ctx); } catch (e) { } const out = []; let n = 0;
+  for (const R of KN_REG) { const x = K[R.id]; if (!x) continue; n++; const r = x.r, ex = knExplain(r); const img = x.bad ? (tkCrop(s, x.ph, R.id) || tkFigCrop(s, x.ta, R.id)) : null;
+    const extra = G ? G.nodes.filter(q => q.km && !q.bal && q.reg === R.id) : []; const tag = x.bad ? KN_TAG(r.k, R.tag) : R.tag;
+    out.push(`<div class="wa w-${x.bad ? r.level : 'ok'}">${img ? `<img src="${img}">` : ''}<div><h3>Durak ${n} · ${esc(R.t)} <span>${esc(tag)} · ${esc(x.ph || '')}</span></h3>${x.bad ? `<p><b>Ne görüyoruz:</b> ${esc(knUp1(x.txt || ex.what || knLab(r) + ' idealden farklı'))}${r.k !== 'contact' && r.k !== 'rhythm' ? ` (${esc(knLab(r).toLocaleLowerCase('tr-TR'))} ${docNum(r.a, r.u)}, ideal ${docNum(r.b, r.u)})` : ''}.</p>${ex.why ? `<p><b>Etkisi:</b> ${esc(knUp1(ex.why))}.</p>` : ''}${x.rootNode ? `<p><b>Kök neden:</b> ${esc(knUp1(kmSay(x.rootNode)))}${kmVal(x.rootNode) ? ` (${esc(kmVal(x.rootNode))})` : ''} · ${esc(x.rootNode.ph || '')}. ${esc(knUp1(x.rootWhy || ''))}.</p>` : ''}` : `<p>İdeale yakın; kuvvet bu bölümden kayıpsız geçiyor.</p>`}${extra.map(q => `<p class="mk">• ${esc(knUp1(kmSay(q)))} (${esc(kmVal(q))})</p>`).join('')}</div></div>`); }
+  return out.join(''); }
+function buildTekRapor() { const s = session(), p = player(), ctx = getCtx(); let base; TK_NOKN = true; try { base = buildReport('koc'); } finally { TK_NOKN = false; } if (typeof base !== 'string') return base; const P = tkSplit(base); if (!P) return base;
+  const cls = t => /Kare Kare|Mevcut \/ İdeal|gerçek görüntü|gerçek fotoğraf|Duruş · gerçek/.test(t) ? 'foto' : /Hatalı Anlar|El Hataları/.test(t) ? 'hata' : /Öncelikli Sapmalar|Aksiyon|Çalışma/.test(t) ? 'x' : /^Denge · Kuvvet · Teknik/.test(t) ? 'giris' : /Koç Notu/.test(t) ? 'not' : 'ek';
+  const by = k => P.secs.filter(x => cls(x.t) === k).map(x => x.h).join(''); const part = (n, t, sub) => `<div class="part"><span>${n}</span><div><b>${t}</b>${sub ? `<i>${sub}</i>` : ''}</div></div>`;
+  const intro = `<div class="kn-intro"><p>${esc(knIntro(p.name || 'Sporcu'))}</p><p><b>Kök neden:</b> ${esc(KN_DEF)}</p><p class="muted2">Bu rapor tespittir: ne gördüğümüzü, nedenini ve kökünü yazar. Çalışma planı antrenöre aittir.</p></div>`;
+  const css = `<style>.part{display:flex;gap:12px;align-items:center;margin:30px 0 6px;padding:10px 14px;background:#15181c;color:#fff;border-radius:10px;page-break-before:auto}.part>span{font:800 28px "Barlow Condensed",Arial;color:#f5a623;min-width:26px}.part b{font:800 20px "Barlow Condensed",Arial;letter-spacing:.08em;text-transform:uppercase;display:block}.part i{font-style:normal;font-size:12px;color:#aab3bf}
+    .kn-intro{margin:10px 0;padding:10px 12px;border-left:4px solid #f5a623;background:rgba(245,166,35,.08);border-radius:6px;font-size:14px;line-height:1.45}.kn-intro p{margin:0 0 6px}.muted2{color:#6b6458;font-size:12.5px}
+    .wa{display:flex;gap:12px;align-items:flex-start;border:1px solid #e3e6ea;border-left:4px solid #159150;border-radius:8px;padding:8px 10px;margin:8px 0;page-break-inside:avoid}.wa.w-warn{border-left-color:#c49100}.wa.w-bad{border-left-color:#d92b2d}.wa img{width:150px;height:150px;border-radius:6px;object-fit:cover;flex:none}.wa h3{margin:0 0 4px;font-size:15px}.wa h3 span{font-weight:400;font-size:12px;color:#777}.wa p{margin:3px 0;font-size:13.5px}.wa p.mk{color:#7a4c00;font-size:13px}</style>`;
+  let kn = ''; try { kn = kokNedenHTML(s, 'koc'); } catch (e) { }
+  const body = part(1, 'Giriş', 'kim · neyi · nasıl inceliyoruz') + intro + P.lead + by('giris') + by('not')
+    + part(2, 'Fotoğraflar', 'video kareleri üzerinde sporcu (beyaz) ve ideal (yeşil)') + (by('foto') || '<p class="note">Evre fotoğrafı yok.</p>')
+    + part(3, 'Hatalı anlar', 'idealden ayrılan anlar') + (by('hata') || '<p>Kayıtlı hatalı an yok.</p>')
+    + part(4, 'Yazılı analiz', 'aşağıdan yukarıya: ayaklar → dizler → gövde → kol → bilek → top → iniş') + tkWritten(s)
+    + part(5, 'Kök neden ağacı', 'görünen sorundan köke · Kuvvet · Denge · Teknik · Balistik') + kn
+    + part(6, 'Ölçüm ekleri', 'bütün ölçümler, postür, tutuş, uyum') + by('ek');
+  return P.pre + css + P.cover.replace(/Koç Raporu/, 'Analiz Raporu') + body + P.post; }
+{ const _bRT = buildReport; buildReport = function (level) { if (level === 'tek') { try { return buildTekRapor(); } catch (e) { console.warn('tek rapor', e); return _bRT.call(this, 'koc'); } } return _bRT.apply(this, arguments); }; }
+/* ---------- tek belgesel: 3B dönüş + kök neden ağacı sahneleri ---------- */
+const TKD = { c: new Map() };
+function tkReSc(o, rich, minD) { o.rich = ozSayNum(rich); o.rchunks = ozChunks(o.rich); o.chunks = o.rchunks.map(ozPlain); o.say = ozPlain(o.rich); o.d = Math.max(minD || 2, o.say.length / OZD.cps + 0.8); }
+if (typeof ozDocPlan === 'function') { const _odpT = ozDocPlan; ozDocPlan = function (s) { const Pl = _odpT.apply(this, arguments); try { s = s || session(); const sc = Pl.scenes, ctx = getCtx(), S = ctx.shootSide; const G = knGraph(s, ctx);
+    const T = phaseTimes(s.cur), ri = releaseIndex(s.cur), tEnd = Math.min(T[T.length - 1], (ri >= 0 ? T[ri] : T[T.length - 1]) + 350);
+    const orb = { k: 'orbit', tag: '3B MODEL', t0: 0, t1: tEnd, yaw0: S === 'R' ? 70 : -70, sweep: 300, full: true }; tkReSc(orb, 'Şutun üç boyutlu modeli: beyaz sporcu, yeşil ideal form. Şutu her açıdan izliyoruz.', 8);
+    const ii = sc.findIndex(x => x.intro); sc.splice(ii >= 0 ? ii + 1 : 1, 0, orb);
+    const ki = sc.findIndex(x => x.kok); const tr = { k: 'tree', tag: 'KÖK NEDEN AĞACI', G }; tkReSc(tr, `Kök neden ağacı. ${knChainSay(G, Pl.name).replace(/^Kök neden haritası\.\s*/, '')}`, 9);
+    if (ki >= 0) sc.splice(ki, 1, tr); else { const si = sc.findIndex(x => x.k === 'sum'); sc.splice(si >= 0 ? si : sc.length - 1, 0, tr); }
+    if (G.start) { const st = G.start, ph = st.ph, i = s.cur.phases.findIndex(q => q.name === ph), ta = i >= 0 ? T[i] : (st.ta || 0); const o2 = { k: 'orbit', tag: 'KÖK NEDENİN GÖRÜNDÜĞÜ AN · ' + String(ph).toLocaleUpperCase('tr-TR'), t0: ta, t1: ta, yaw0: S === 'R' ? 90 : -90, sweep: 120, reg: st.reg, node: st };
+      tkReSc(o2, `Kök nedenin göründüğü an: ${ph}. ${kmStep(st)}.`, 6); sc.splice(sc.indexOf(tr), 0, o2); }
+    let at = 0; for (const x of sc) { x.at = at; at += x.d; } Pl.total = at; } catch (e) { console.warn('tek belgesel', e); } return Pl; }; }
+function tkOrbit(Pl, x, u, g, V) { const s = Pl.s, ctx = getCtx(), f = clamp(u / x.d, 0, 1), S = ctx.shootSide; const tf = x.t0 + (x.t1 - x.t0) * clamp((u - 0.3) / Math.max(0.5, x.d - 0.8), 0, 1);
+  const evA = evalForm(s.cur, tf, ctx), evB = evalForm(s.ideal, mapTime(tf, s.cur, s.ideal, 'anchor', ctx), ctx); const key = x;
+  let co = TKD.c.get(key); if (!co) { const evs = [evA, evB]; if (x.full) for (const tt of [x.t0, (x.t0 + x.t1) / 2, x.t1]) { evs.push(evalForm(s.cur, tt, ctx)); evs.push(evalForm(s.ideal, mapTime(tt, s.cur, s.ideal, 'anchor', ctx), ctx)); } const c0 = fitCam(evs, { yaw: x.yaw0, pitch: 8, fov: 38 }, V.w, V.h, 0.07); if (!x.full) { const J = evA.sk.J, jk = TK_J[x.reg] || 'pelvis', P = J[jk] || J[jk + S] || c0.target; c0.target = vlerp(c0.target, P, 0.45); c0.dist *= 0.86; } co = c0; TKD.c.set(key, co); if (TKD.c.size > 40) TKD.c.clear(); }
+  const yaw = x.yaw0 + x.sweep * ozE(f), cam = Object.assign({}, co, { yaw }); const shift = (() => { const a = vlerp(vlerp(evA.sk.J.anR, evA.sk.J.anL, 0.5), evA.sk.J.pelvis, 0.6), b = vlerp(vlerp(evB.sk.J.anR, evB.sk.J.anL, 0.5), evB.sk.J.pelvis, 0.6); return [a[0] - b[0], 0, a[2] - b[2]]; })();
+  ozBoard(g, V); const camB = Object.assign({}, cam, { target: vsub(cam.target, shift) });
+  const lB = outlineLayer(evB, new Camera(camB), V.w, V.h, 1, ctx, { line: 'rgba(60,207,122,1)', fill: 'rgba(60,207,122,.06)', bone: 'rgba(60,207,122,.9)' }), lA = outlineLayer(evA, new Camera(cam), V.w, V.h, 1, ctx, { line: 'rgba(255,255,255,1)', fill: 'rgba(255,255,255,.07)', bone: 'rgba(235,240,245,1)' });
+  g.drawImage(lB, V.x, V.y); g.drawImage(lA, V.x, V.y);
+  ozText(g, x.full ? 'SPORCU · İDEAL · 360°' : 'YAKIN DÖNÜŞ', 24, V.y + 44, 28, '#fff', 700); ozText(g, '— sporcu', 24, V.y + 84, 24, '#ffffff', 600); ozText(g, '— ideal', 150, V.y + 84, 24, '#3ccf7a', 600);
+  if (x.node) { const L = ozWrap((g.font = '700 30px Barlow, Arial', g), knUp1(kmSay(x.node)), V.w - 80); const y0 = V.y + V.h - 40 - L.length * 40 - (kmVal(x.node) ? 40 : 0); g.fillStyle = 'rgba(6,14,28,.82)'; g.fillRect(20, y0 - 44, V.w - 40, L.length * 40 + (kmVal(x.node) ? 40 : 0) + 30); L.forEach((l, i) => ozText(g, l, 40, y0 + i * 40, 30, '#ff6b61', 700)); if (kmVal(x.node)) ozText(g, kmVal(x.node), 40, y0 + L.length * 40, 22, '#e6e9ee', 500, 'left', V.w - 80); } }
+function tkTreeLines(G) { const L = []; const add = (t, d) => { if (L.length >= 13) return; const n = t.n; L.push({ d, txt: `${d ? '↑ ' : ''}${!t.kids || !t.kids.length ? (d ? 'KÖK · ' : '') : ''}${knUp1(kmSay(n))}`, val: kmVal(n), c: d === 0 ? 'r' : (!t.kids || !t.kids.length) ? 'a' : 'w' }); (t.kids || []).slice(0, d === 0 ? 2 : 1).forEach(k => add(k, d + 1)); };
+  (G.tree || []).slice(0, 2).forEach(t => add(t, 0)); return L; }
+function tkTree(Pl, x, u, g, V) { const G = x.G, W = V.w; ozBoard(g, V); ozText(g, 'Kök neden ağacı', 40, V.y + 70, 40, '#fff', 600); g.fillStyle = '#c9a227'; g.fillRect(40, V.y + 86, 120, 2);
+  /* topun uçuşu: sporcu (kırmızı) / ideal (yeşil kesik) · X Y Z */ const mA = G.mA || {}, mB = G.mB || {}; const bx = { x: 40, y: V.y + 110, w: W - 80, h: 170 }; g.strokeStyle = 'rgba(255,255,255,.15)'; g.strokeRect(bx.x, bx.y, bx.w, bx.h);
+  const arc = (ang, col, dash) => { const a = (ang || 50) * D2R; g.strokeStyle = col; g.lineWidth = 3; g.setLineDash(dash ? [9, 7] : []); g.beginPath(); for (let i = 0; i <= 40; i++) { const t = i / 40, X = bx.x + 30 + t * (bx.w - 110), Y = bx.y + bx.h - 30 - Math.tan(a) * (bx.w - 110) * t * (1 - t) * 0.55; i ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.stroke(); g.setLineDash([]); };
+  const w = clamp(u / 1.5, 0, 1); g.save(); g.beginPath(); g.rect(bx.x, bx.y, bx.w * w, bx.h); g.clip(); arc(mB.arc, 'rgba(60,207,122,.95)', true); arc(mA.arc, '#ff6b61', false); g.restore();
+  g.strokeStyle = '#ff9f1c'; g.lineWidth = 4; g.beginPath(); g.moveTo(bx.x + bx.w - 80, bx.y + bx.h - 30); g.lineTo(bx.x + bx.w - 40, bx.y + bx.h - 30); g.stroke();
+  const chip = (k, lab, i) => { const n = G.nodes.find(q => q.k === k), c = n ? (n.r.level === 'bad' ? '#ff5a4f' : '#ffc94d') : '#3ccf7a'; ozText(g, `${lab} ${n ? '✕' : '✓'}`, bx.x + 14 + i * 130, bx.y + 28, 22, c, 700); };
+  chip('balX', 'X', 0); chip('balY', 'Y', 1); chip('balZ', 'Z', 2); if (mA.arc != null) ozText(g, `ark ${Math.round(mA.arc)}° · ideal ${Math.round(mB.arc)}°`, bx.x + bx.w - 14, bx.y + 28, 20, '#cfd6df', 500, 'right');
+  /* dallar */ let lines = TKD.c.get(x.G); if (!lines) { lines = tkTreeLines(G); TKD.c.set(x.G, lines); }
+  const per = Math.max(0.5, (x.d - 4.5) / Math.max(1, lines.length)); let y = bx.y + bx.h + 52; const COL = { r: '#ff6b61', w: '#ffffff', a: '#ffc94d' };
+  lines.forEach((l, i) => { const st = 1.6 + i * per, n = Math.floor(clamp((u - st) / 0.03, 0, 999)); if (n <= 0 || y > V.y + V.h - 220) return; const xx = 40 + l.d * 30; g.font = `700 26px Barlow, Arial`; const T = ozWrap(g, l.txt, W - xx - 40); let left = n;
+    T.forEach((tx, j) => { if (left <= 0) return; ozText(g, tx.slice(0, left), xx, y + j * 32, 26, COL[l.c], 700); left -= tx.length; }); y += T.length * 32; if (l.val && left > 0) { g.font = '500 20px Barlow, Arial'; const T2 = ozWrap(g, l.val, W - xx - 60); T2.forEach((tx, j) => ozText(g, tx, xx + 22, y + j * 26, 20, '#aab3bf', 500)); y += T2.length * 26; } y += 10; });
+  const sa = clamp((u - (x.d - 3.2)) / 0.6, 0, 1); if (sa > 0 && G.start) { g.save(); g.globalAlpha *= sa; const yy = V.y + V.h - 190; g.fillStyle = 'rgba(6,14,28,.92)'; g.fillRect(30, yy, W - 60, 180); g.fillStyle = 'rgba(201,162,39,.14)'; g.fillRect(30, yy, W - 60, 180); g.fillStyle = '#c9a227'; g.fillRect(30, yy, 4, 180);
+    ozText(g, `BAŞLANGIÇ NOKTASI · bulguların ~%${G.share}'i`, 50, yy + 36, 22, '#c9a227', 700); g.font = '700 26px Barlow, Arial'; ozWrap(g, knUp1(kmSay(G.start)), W - 110).slice(0, 2).forEach((tx, j) => ozText(g, tx, 50, yy + 72 + j * 30, 26, '#fff', 700)); const il = kmIlke(G.start); if (il) { g.font = '500 20px Barlow, Arial'; ozWrap(g, 'İlke: ' + il, W - 110).slice(0, 2).forEach((tx, j) => ozText(g, tx, 50, yy + 136 + j * 26, 20, '#c8f5da', 500)); } g.restore(); } }
+if (typeof ozDocFrame === 'function') { const _ozFT = ozDocFrame; ozDocFrame = function (Pl, t, cv) { const r = _ozFT.apply(this, arguments); try { let x = Pl.scenes[0]; for (const q of Pl.scenes) if (t >= q.at) x = q; if (x.k !== 'orbit' && x.k !== 'tree') return r;
+    const { W, top, vh } = OZD, g = (cv || document.getElementById('ozPrev')).getContext('2d'), u = t - x.at, V = { x: 0, y: top, w: W, h: vh }; g.save(); g.beginPath(); g.rect(V.x, V.y, V.w, V.h); g.clip(); g.globalAlpha = Math.min(clamp(u / 0.35, 0, 1), clamp((x.d - u) / 0.3, 0, 1));
+    if (x.k === 'orbit') tkOrbit(Pl, x, u, g, V); else tkTree(Pl, x, u, g, V); g.restore(); g.globalAlpha = 1; } catch (e) { console.warn('belgesel sahne', e); } return r; }; }
+/* ---------- üçüncü kamera: Kare seç penceresinde sağ oynatıcı Önden ↔ Destek eli ---------- */
+const FP2 = () => APP.settings && APP.settings.fp2 === 'guide' ? 'guide' : 'front';
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-fp="v2"]'); if (!b) return; e.stopPropagation(); e.preventDefault(); APP.settings.fp2 = FP2() === 'guide' ? 'front' : 'guide'; try { persist(); } catch (er) { } fpClose(); fpOpen(); toast(FP2() === 'guide' ? 'Sağ oynatıcı: destek eli tarafı videosu.' : 'Sağ oynatıcı: önden video.'); }, true);
 
 
 </script>
