@@ -10894,7 +10894,7 @@ function docPanelHTML() {
   h += `<p class="note" style="margin:.1rem 0">${note}</p>`;
   let D; try { D = filmData({ mode: FILM.mode }); } catch (e) { return h; } const items = docItems(D); const cl = (D.s.film && D.s.film.clips) || {}; const nRec = Object.keys(cl).length;
   const tools = `<div class="row" style="gap:.35rem;flex-wrap:wrap;margin:.4rem 0">${seg('txt', [['tek', 'Tek parça'], ['satir', 'Satır satır']], FILM.txt || 'tek')}
-    <button class="btn sm" data-dcopy="1">📋 Metni kopyala</button><button class="btn sm" data-dsrt="1">⬇ Altyazı (.srt)</button>
+    ${(() => { const n = Object.keys((D.s.film && D.s.film.say) || {}).length; return n ? `<button class="btn sm" data-dreset="1" title="Elle değiştirip kaydettiğin yazılar silinir; hepsi programın güncel metinleriyle gelir">↺ Yazıları varsayılana döndür (${n})</button>` : ""; })()}<button class="btn sm" data-dcopy="1">📋 Metni kopyala</button><button class="btn sm" data-dsrt="1">⬇ Altyazı (.srt)</button>
     ${FILM.voice === 'kayit' ? `<button class="btn sm" data-dprompt="1">🎙 Tek seferde oku</button><button class="btn sm" data-dupall="1">📁 Tek dosya yükle</button>${nRec ? `<button class="btn sm" data-ddelall="1">✕ Kayıtları sil (${nRec})</button>` : ''}` : ''}</div>`;
   let body;
   if ((FILM.txt || 'tek') === 'tek') {
@@ -13277,7 +13277,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.41';
+const APP_VER = '9.42';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -17839,6 +17839,20 @@ if (typeof buildOzetReport === 'function') { const _bOK2 = buildOzetReport; buil
     h = h.replace(/(<div class="sub">[\s\S]*?<\/div>)/, '$1' + intro).replace('Üzerinde çalışacağımız 3 konu', 'Öne çıkan 3 bulgu');
     const km = kokNedenHTML(s, 'veli').replace('class="sec kn-map"', 'class="kn-map"'); const ft = `<div class="ft"><span>@personalist34 · Personalist PRO · Özet</span><span>${esc(s.label || '')}</span></div>`;
     if (km) h = knInsert(h, `<div class="pg">${km}${ft}</div>`); } catch (e) { console.warn('özet giriş', e); } return h; }; }
+/* belgesel: elle kaydedilen yazıları sil → hepsi güncel varsayılan metinlerle gelir (düğme yalnız kayıtlı yazı varsa görünür) */
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-dreset]'); if (!b) return; e.stopPropagation(); e.preventDefault(); const s = session(); const fm = s && s.film; const n = Object.keys((fm && fm.say) || {}).length; if (!n) return;
+  if (!confirm(`Bu oturumda elle kaydettiğin ${n} belgesel yazısı silinsin mi? Hepsi programın güncel metinleriyle gelir. (Ses kayıtların silinmez.)`)) return; fm.say = {}; filmSave(); try { openFilm(); } catch (er) { } toast('Belgesel yazıları varsayılana döndü.'); }, true);
+/* ---------- Fotoğraflı (özet) belgesel: giriş + kök neden, tespit dili ---------- */
+const KN_SHORT = { ayak: 'Ayaklar', diz: 'Dizler', govde: 'Gövde', tutus: 'Tutuş', kol: 'Dirsek', el: 'Bilek', top: 'Bırakış', ritim: 'Ritim', inis: 'İniş' };
+if (typeof ozDocPlan === 'function') { const _odpK = ozDocPlan; ozDocPlan = function (s) { const P = _odpK.apply(this, arguments); try { s = s || session(); const sc = P.scenes;
+    const re = (o, rich, minD) => { o.rich = ozSayNum(rich); o.rchunks = ozChunks(o.rich); o.chunks = o.rchunks.map(ozPlain); o.say = ozPlain(o.rich); o.d = Math.max(minD || 2, o.say.length / OZD.cps + 0.8) + (o.notes ? 0.3 * o.notes.length : 0); };
+    const t = sc.find(x => x.k === 'title'); if (t) re(t, `${P.name}. ${knUp1(String(P.shot).toLocaleLowerCase("tr-TR"))} şut analizi. ${knIntro(P.name)}`, 6);
+    const sm = sc.find(x => x.k === 'sum'); if (sm) { let ch = []; try { ch = rootChains(rootCause(s)); } catch (e) { }
+      const base = (sm.rich || sm.say || '').replace('Öncelikli çalışma alanları', 'Öne çıkan bulgular').replace('Gelişim düzenli ölçümlerle izlenecektir.', 'Belirgin bir sapma yok.');
+      const kt = ch.length ? ` ${KN_DEF} Bu şutta kök neden zinciri: ${ch[0].map(knName).join(', oradan ').toLocaleLowerCase('tr-TR')}.` : '';
+      if (ch.length) sm.items = (sm.items || []).slice(0, 3).concat(['Kök neden: ' + ch[0].map(id => KN_SHORT[id] || knName(id)).join(' → ')]);
+      re(sm, base + kt, 3 + 0.9 * ((sm.items || []).length + (sm.good || []).length)); }
+    let at = 0; for (const x of sc) { x.at = at; at += x.d; } P.total = at; } catch (e) { console.warn('özet belgesel dili', e); } return P; }; }
 
 
 </script>
