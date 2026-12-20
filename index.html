@@ -8686,7 +8686,7 @@ function mkglDraw(g, cam, figs, opt, w, h, dpr) {
     let HB = null; const hmCols = () => { const sc = mkUniCol(APP.settings.uniShirt || 'mavi'), hc = mkUniCol(!APP.settings.uniShorts || APP.settings.uniShorts === 'ayni' ? (APP.settings.uniShirt || 'mavi') : APP.settings.uniShorts);
       gl.uniform3fv(U.uShirt, sc); gl.uniform3fv(U.uShorts, hc); gl.uniform3fv(U.uTights, [0.07, 0.07, 0.08]); gl.uniform3fv(U.uClay, light ? [0.74, 0.73, 0.71] : [0.80, 0.79, 0.77]);
       if ((APP.settings.figTone || 'koyu') === 'koyu' && !opt.figColor) { gl.uniform3fv(U.uShirt, [0.19, 0.20, 0.23]); gl.uniform3fv(U.uShorts, [0.15, 0.16, 0.18]); gl.uniform3fv(U.uTights, [0.12, 0.12, 0.14]); gl.uniform3fv(U.uClay, [0.30, 0.32, 0.36]); }
-      const tw = !gh && typeof twinColors === 'function' ? twinColors() : null; if (tw && U.uTwin) { gl.uniform3fv(U.uShirt, tw.shirt); gl.uniform3fv(U.uShorts, tw.shorts); gl.uniform3fv(U.uClay, tw.skin); gl.uniform3fv(U.uTights, tw.shorts); gl.uniform3fv(U.uTwShoe, tw.shoe); gl.uniform3fv(U.uTwHair, tw.hair); gl.uniform1f(U.uTwin, 1); const tb = tw.foto && typeof twinBuf === 'function' ? twinBuf(gl) : null; if (tb && A.aTw >= 0) { attr(tb, A.aTw, 3, gl.UNSIGNED_BYTE, true); gl.uniform1f(U.uTwin, 2); } } if (APP.settings.cloth !== true && !tw) { const cl0 = ((APP.settings.figTone || 'koyu') === 'koyu' && !opt.figColor) ? [0.30, 0.32, 0.36] : (light ? [0.74, 0.73, 0.71] : [0.80, 0.79, 0.77]); gl.uniform3fv(U.uShorts, cl0); gl.uniform3fv(U.uTights, cl0); } };   // tek koyu ton (ten/şort ayrımı yok)
+      const tw = !gh && typeof twinColors === 'function' ? twinColors() : null; if (tw && U.uTwin) { gl.uniform3fv(U.uShirt, tw.shirt); gl.uniform3fv(U.uShorts, tw.shorts); gl.uniform3fv(U.uClay, tw.skin); gl.uniform3fv(U.uTights, tw.shorts); gl.uniform3fv(U.uTwShoe, tw.shoe); gl.uniform3fv(U.uTwHair, tw.hair); gl.uniform1f(U.uTwin, 1); const tb = tw.foto && typeof twinBuf === 'function' ? twinBuf(gl) : null; if (tb && A.aTw >= 0) { attr(tb, A.aTw, 3, gl.UNSIGNED_BYTE, true); gl.uniform1f(U.uTwin, 2); } } if (APP.settings.cloth !== true && tw) { gl.uniform3fv(U.uShorts, tw.skin); gl.uniform3fv(U.uTights, tw.skin); gl.uniform3fv(U.uTwShoe, tw.skin); } if (APP.settings.cloth !== true && !tw) { const cl0 = ((APP.settings.figTone || 'koyu') === 'koyu' && !opt.figColor) ? [0.30, 0.32, 0.36] : (light ? [0.74, 0.73, 0.71] : [0.80, 0.79, 0.77]); gl.uniform3fv(U.uShorts, cl0); gl.uniform3fv(U.uTights, cl0); } };   // tek koyu ton (ten/şort ayrımı yok)
     if (hmOn) { const R = hmBuild(Pp, on, opt.hmPrm || hmParams()); HB = hmGL(gl); gl.bindBuffer(gl.ARRAY_BUFFER, HB.pos); gl.bufferData(gl.ARRAY_BUFFER, R.P, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, HB.nrm); gl.bufferData(gl.ARRAY_BUFFER, R.N, gl.DYNAMIC_DRAW); }
     else if (uniNew) { const R = hmUniOnMK(Pp, on); HB = hmGL(gl); gl.bindBuffer(gl.ARRAY_BUFFER, HB.upos); gl.bufferData(gl.ARRAY_BUFFER, R.P, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, HB.unrm); gl.bufferData(gl.ARRAY_BUFFER, R.N, gl.DYNAMIC_DRAW); }
     if (uni) { const cp = MKGL.cpos, cn = MKGL.cnrm, cV = MKGL.cV, off = MKGL.cOff; for (let i = 0; i < MKGL.nc; i++) { const g0 = cV[i] * 3, o3 = i * 3, l = Math.hypot(nrm[g0], nrm[g0 + 1], nrm[g0 + 2]) || 1, k = off[i] / l;
@@ -13277,7 +13277,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.46';
+const APP_VER = '9.47';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -16982,7 +16982,7 @@ function handContact(c, r, wr, mc, tp) { if (!c || !r || !wr || !mc) return null
 function idealContact(evB, X) { try { if (!evB || !evB.ball || evB.ballState !== 'held') return null; const J = jAug(evB.sk.J), b = evB.ball, R = 0.1215; const d3 = (p, a, q) => { const ab = vsub(q, a), t = clamp(vdot(vsub(p, a), ab) / (vdot(ab, ab) || 1e-9), 0, 1); return vdist(p, vadd(a, vsc(ab, t))); };
   const g = Math.min(d3(b, J['wr' + X], J['fingers' + X] || J['palm' + X]), J['tip' + X] ? d3(b, J['fingers' + X], J['tip' + X]) : 9) - R; return { touch: g < 0.02, gap: Math.max(0, g * 100) }; } catch (e) { return null; } }
 function frmHandVals(P, w, h, S) { const A = k => P[k] ? [P[k][0] * w, P[k][1] * h] : null; const o = {};
-  for (const X of ['R', 'L']) { const t = ang2(A('el' + X), A('wr' + X), A('fingers' + X)); if (t != null) o['wrE' + X] = 180 - t; const f = ang2(A('wr' + X), A('fingers' + X), A('tip' + X)); if (f != null) o['fgF' + X] = 180 - f; } return o; }
+  for (const X of ['R', 'L']) { const t = ang2(A('el' + X), A('wr' + X), A('fingers' + X)); if (t != null) o['wrE' + X] = (180 - t) * wrSign2(P, X, w, h, S); const f = ang2(A('wr' + X), A('fingers' + X), A('tip' + X)); if (f != null) o['fgF' + X] = 180 - f; } return o; }
 /* ---- evre anlık görüntüsü / geri al ---- */
 function phSnap(s, ph, why) { s.phUndo = (s.phUndo || []).concat([{ name: ph.name, pose: deep(ph.pose), man: deep(ph.man || []), ball: ph.ball ? deep(ph.ball) : null, contact: ph.contact ? deep(ph.contact) : null, why, t: Date.now() }]).slice(-12); }
 function phUndoLast() { const s = session(), it = frItems(s)[FR.sel]; if (!it || !s.phUndo) return; const i = s.phUndo.map(u => u.name).lastIndexOf(it.name); if (i < 0) return; const u = s.phUndo.splice(i, 1)[0]; const ph = s.cur.phases.find(p => p.name === u.name); if (!ph) return;
@@ -17164,7 +17164,7 @@ function dM3(J) { const o = {}, up = [0, 1, 0]; const rt = (() => { const r = vs
   for (const X of ['R', 'L']) { const sd = X === 'R' ? rt : vsc(rt, -1); const k = dAng3(J['hip' + X], J['kn' + X], J['an' + X]); if (k != null) o['kn' + X] = 180 - k; const h = dAng3(J['sh' + X], J['hip' + X], J['kn' + X]); if (h != null) o['hpF' + X] = 180 - h;
     const e = dAng3(J['sh' + X], J['el' + X], J['wr' + X]); if (e != null) o['elb' + X] = 180 - e; const ua = vsub(J['el' + X], J['sh' + X]); o['shE' + X] = dAng3(vadd(J['sh' + X], ua), J['sh' + X], vadd(J['sh' + X], vsc(up, -1)));
     const hz = [ua[0], 0, ua[2]]; if (vlen(hz) > 0.02) o['shP' + X] = Math.atan2(vdot(hz, sd), vdot(hz, fw)) * 180 / Math.PI;
-    if (J['fingers' + X]) { const w = dAng3(J['el' + X], J['wr' + X], J['fingers' + X]); if (w != null) o['wrE' + X] = 180 - w; if (J['tip' + X]) { const f = dAng3(J['wr' + X], J['fingers' + X], J['tip' + X]); if (f != null) o['fgF' + X] = 180 - f; } } }
+    if (J['fingers' + X]) { const w = dAng3(J['el' + X], J['wr' + X], J['fingers' + X]); if (w != null) o['wrE' + X] = (180 - w) * wrSign3(J, X, rt); if (J['tip' + X]) { const f = dAng3(J['wr' + X], J['fingers' + X], J['tip' + X]); if (f != null) o['fgF' + X] = 180 - f; } } }
   const t = vsub(J.neck, J.pelvis); o.trunkFlex = Math.atan2(vdot(t, fw), vdot(t, up)) * 180 / Math.PI; return o; }
 function dContact3(J, B, X) { if (!B) return null; const d3 = (p, a, q) => { const ab = vsub(q, a), t = clamp(vdot(vsub(p, a), ab) / (vdot(ab, ab) || 1e-9), 0, 1); return { d: vdist(p, vadd(a, vsc(ab, t))), t }; }; const R = 0.1215;
   const A = d3(B, J['wr' + X], J['fingers' + X]), C = J['tip' + X] ? d3(B, J['fingers' + X], J['tip' + X]) : { d: 9, t: 0 }; const g = Math.min(A.d, C.d) - R; const where = A.d <= C.d ? (A.t < 0.7 ? 'avuçta' : 'parmak kökünde') : (C.t > 0.45 ? 'parmak ucunda' : 'parmak kökünde'); return { touch: g < 0.015, gap: Math.round(Math.max(0, g) * 1000) / 10, where }; }
@@ -18399,6 +18399,38 @@ setTimeout(() => { try { if (!APP.settings.sbsV) { APP.settings.sbsV = 1; APP.vi
     const out = items.map(it => { const r = frRender(it, s, 520, { maxDev: 3, show: { cur: true, ideal: false, dev: true, trail: true, tags: true } }); let ideal = null; try { const gi = idealSameAngle(s, it.name, 520); if (gi) ideal = gi.toDataURL('image/jpeg', 0.82); } catch (e) { } return { it, src: r.cv.toDataURL('image/jpeg', 0.86), ideal, devs: r.devs }; });
     const pick = n ? out.slice().sort((a, b) => b.devs.filter(d => d.level === 'bad').length - a.devs.filter(d => d.level === 'bad').length).slice(0, n) : out; const order = s.cur.phases.map(p => p.name); pick.sort((a, b) => order.indexOf(a.it.name) - order.indexOf(b.it.name));
     return `<h2>Kare Kare · Video ve Aynı Açıdan İdeal</h2><div class="grid">${pick.map(x => `<div><div style="display:flex;gap:4px"><img src="${x.src}" style="width:${x.ideal ? '58%' : '100%'}">${x.ideal ? `<img src="${x.ideal}" style="width:40%;align-self:flex-start">` : ''}</div><div class="cap"><b>${esc(x.it.name)}</b>${x.devs.length ? ' · ' + x.devs.slice(0, 2).map(d => `${esc(d.label)} ${sgn(d.diff, 0)}${d.u}`).join(' · ') : ' · belirgin sapma yok'}</div></div>`).join('')}</div><p class="cap">Solda video karesi ve sporcunun iskeleti; sağda aynı çekim açısından ideal (yeşil).</p>`; } catch (e) { console.warn('kare rapor', e); return _frR.apply(this, arguments); } }; }
+
+/* ===== v9.47 bilek yönü =====
+   Eski ölçüm bilek açısını yönsüz alıyordu (180 − açı): geriye 40° ile öne 40° aynı sayıydı.
+   1) Yönlü ölçüm: top eldeyken avuç topa bakar; top bükülmenin dış tarafındaysa bilek GERİYE yatık (+), iç tarafındaysa ÖNE bükük (−).
+      Top yoksa yan düzlemde: parmaklar önkola göre potaya doğru dönüyorsa öne bükük (−), sporcuya doğru dönüyorsa geriye yatık (+).
+   2) Top eldeyken (bırakıştan önce) şut eli topun altında olmalı: video birleşiminden öne bükük bilek çıkarsa
+      kol, dirsek videodaki yerinde kalacak ve top aynı yerde duracak şekilde bilek geriye yatırılarak yeniden çözülür. */
+function wrSign3(J, X, rt) { try { if (X !== getCtx().shootSide) return 1; const el = J['el' + X], wr = J['wr' + X], fi = J['fingers' + X]; if (!el || !wr || !fi) return 1;
+    const a = vsub(el, wr), b = vsub(fi, wr), la = vlen(a), lb = vlen(b); if (la < 1e-4 || lb < 1e-4) return 1; const bis = vadd(vsc(a, 1 / la), vsc(b, 1 / lb));
+    if (J.ball && vdist(J.ball, wr) < 0.35 && vlen(bis) > 0.15) return vdot(vsub(J.ball, wr), bis) < 0 ? 1 : -1;
+    if (rt) { const n = vcross(vsc(vsub(wr, el), 1 / la), vsc(b, 1 / lb)), d = vdot(n, rt); if (Math.abs(d) > 0.25) return d < 0 ? 1 : -1; } } catch (e) { } return 1; }
+function wrSign2(P, X, w, h, S) { try { if (X !== S) return 1; const A = k => { const q = P[k]; if (!q) return null; const x = Array.isArray(q) ? q[0] : q.x, y = Array.isArray(q) ? q[1] : q.y; return x == null ? null : [x * w, y * h]; };
+    const el = A('el' + X), wr = A('wr' + X), fi = A('fingers' + X); if (!el || !wr || !fi) return 1; const a = [el[0] - wr[0], el[1] - wr[1]], b = [fi[0] - wr[0], fi[1] - wr[1]], la = Math.hypot(...a), lb = Math.hypot(...b); if (la < 2 || lb < 2) return 1;
+    const bis = [a[0] / la + b[0] / lb, a[1] / la + b[1] / lb], bl = A('ball'); if (bl && Math.hypot(bl[0] - wr[0], bl[1] - wr[1]) < la * 1.6 && Math.hypot(...bis) > 0.15) return ((bl[0] - wr[0]) * bis[0] + (bl[1] - wr[1]) * bis[1]) < 0 ? 1 : -1;
+    const he = A('heel' + X), to = A('toe' + X); if (!he || !to) return 1; const dx = to[0] - he[0], dy = to[1] - he[1]; if (Math.abs(dx) < 1.5 * Math.abs(dy)) return 1; const fwd = Math.sign(dx);
+    const f = [-a[0] / la, -a[1] / la], hh = [b[0] / lb, b[1] / lb], cr = f[0] * hh[1] - f[1] * hh[0]; if (Math.abs(cr) < 0.25) return 1; return cr * fwd < 0 ? 1 : -1; } catch (e) { } return 1; }
+/* top eldeyken öne bükük bileği düzelt (yalnız video birleşiminden gelen pozlar) */
+function bkFix(F, ctx) { if (!F || !F.phases) return 0; const S = ctx.shootSide, ri = releaseIndex(F); let n = 0;
+  F.phases.forEach((ph, i) => { if (ph.held === false || (ri >= 0 && i >= ri) || !ph.pose) return; const w0 = ph.pose['wrE' + S]; if (w0 != null && w0 >= 15 && !(i > 0 && F.bkV !== 2)) return;
+    try { const fkJ = p => fk(fillPose(deep(p), ctx.posture, ctx.dims), ctx.dims, { hold: S, grip: ph.grip, plant: !!ph.plant }).J; const J0 = fkJ(ph.pose); if (!J0.ball) return; const tgt = J0.ball, el0 = J0['el' + S], wr0 = J0['wr' + S], up = i > 0;
+      const KS = ['shE' + S, 'shP' + S, 'elb' + S, 'shR' + S, 'pro' + S, 'wrE' + S, 'wrD' + S]; const F0 = fillPose(deep(ph.pose), ctx.posture, ctx.dims); let best = null;
+      for (const ws of [35, 55, 75]) { const p = deep(ph.pose); for (const k of KS) if (p[k] == null) p[k] = F0[k] || 0; p['wrE' + S] = ws;
+        const cost = q => { const we = q['wrE' + S]; if (we < 15 || we > 90) return 1e9; const J = fkJ(q); const pu = up ? Math.max(0, 0.75 - J['palmN' + S][1]) : 0; return vdist(J.ball, tgt) ** 2 * 1e4 + vdist(J['el' + S], el0) ** 2 * 3e3 + vdist(J['wr' + S], wr0) ** 2 * 2e3 + pu * pu * 160 + ((we - 55) / 30) ** 2 * 0.4 + ((q['pro' + S] || 0) / 45) ** 2 * 0.3 + ((q['wrD' + S] || 0) / 20) ** 2 * 0.3; };
+        coordDescent(p, KS, cost, [16, 8, 4, 2, 1, 0.5], 5); const c = cost(p); if (!best || c < best.c) best = { p, c }; }
+      if (!best) return; const J1 = fkJ(best.p), eb = vdist(J1.ball, tgt) * 100, ee = vdist(J1['el' + S], el0) * 100; if (eb > (up ? 5 : 6) || ee > (up ? 8 : 12)) { console.warn('bilek düzeltilemedi', ph.name, eb.toFixed(1), ee.toFixed(1)); return; }
+      for (const k of KS) ph.pose[k] = Math.round(best.p[k] * 10) / 10; ph.wrFix = { from: w0 == null ? null : Math.round(w0), to: ph.pose['wrE' + S] }; n++; } catch (e) { console.warn('bilek', e); } });
+  F.bkV = 2; return n; }
+function bkFixSession(s) { if (!s || !s.cur) return 0; const n = bkFix(s.cur, getCtx()); if (n) { APP.dirty = true; try { persist(); } catch (e) { } try { KM_C.delete(s.cur); KG_C.delete(s.cur); } catch (e) { } } return n; }
+{ const _fs = fuseSession; fuseSession = function (s) { const r = _fs.apply(this, arguments); const go = () => { try { if (s && s.cur) s.cur.bkV = 0; bkFixSession(s); } catch (e) { } }; if (r && typeof r.then === 'function') return r.then(v => { go(); return v; }); go(); return r; }; }
+/* önceden işlenmiş oturumlar: bir kez */
+function bkMigrate() { try { const p = player(); if (!p) return; for (const s of p.sessions || []) if (s.cur && s.cur.bkV !== 2 && (s.fusedV || s.vsync || (s.cur.phases || []).some(q => q.vt != null))) { const n = bkFixSession(s); if (n) console.log('bilek düzeltildi', s.id, n); } } catch (e) { } }
+setTimeout(bkMigrate, 2500); { const _ia = importApply; importApply = function () { const r = _ia.apply(this, arguments); setTimeout(bkMigrate, 4000); return r; }; }
 
 
 </script>
