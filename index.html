@@ -19321,7 +19321,7 @@ function hatExtras(g, cam, ev, ideal) {
    Şut eli: tutuş/çöküşte topun üstünde-hafif yanda; tetik/bırakışta arkasında-altında. Dirsek dıştaysa parmaklar içe döner.
    Destek eli: yanda, biraz arkada. Bilek yana en çok 15°, geriye en çok 70°. Bölge bir arama yeridir; top videodaki yerinde tutulur.
    Koçun 🖐 ekranında elle yazdığı el korunur. */
-const EK_V = 4, EK_D = 15, EK_E = 70;
+const EK_V = 7, EK_D = 15, EK_E = 70;
 const EK_ARM = ['shE', 'shP', 'shR', 'elb', 'pro', 'wrE', 'wrD'];
 /* evrenin safhası: 0 tutuş/çöküş, 0,5 yükseliş, 1 tetik ve sonrası */
 function ekStage(P, i, ri) { const k = P.findIndex(q => /tetik|set/i.test(q.name)), set = k >= 0 ? k : Math.max(1, ri - 1); return i >= set ? 1 : /yüksel/i.test(P[i].name) ? 0.5 : 0; }
@@ -19360,10 +19360,10 @@ function ekSolve(b, B, stage, shoot) {
 }
 /* her evreye bir kez uygulanır; yalnız top yeri değişirse yeniden aranır. Koçun kolda yaptığı düzeltme ya da geri alması ezilmez */
 function ekKey(ph) { return EK_V + '|' + ph.name + '|' + JSON.stringify(ph.ball || null); }
+function ekArm(ph) { return ['R', 'L'].map(X => EK_ARM.map(k => Math.round(ph.pose[k + X] || 0)).join(',')).join(';'); }
 function ekFix(s) {
   const ctx = getCtx(), S = ctx.shootSide, G = S === 'R' ? 'L' : 'R', P = s.cur.phases, ri = releaseIndex(s.cur), rep = [];
-  const done = s.ekDone || (s.ekDone = {});
-  P.forEach((ph, i) => { if (!ph.pose || ph.held === false || (ri >= 0 && i > ri) || done[i] === ekKey(ph)) return; done[i] = ekKey(ph); const stage = ekStage(P, i, ri); let snapped = false;
+  P.forEach((ph, i) => { if (!ph.pose || ph.held === false || (ri >= 0 && i > ri) || ph.ekOff || (ph.ek === ekKey(ph) && ekArm(ph) !== ph.ekIn)) return; ph.ek = ekKey(ph); ph.ekIn = ekArm(ph); const stage = ekStage(P, i, ri); let snapped = false;
     for (const X of [S, G]) { if (ph.elm && ph.elm[X] && ph.elm[X].src === 'elle') continue; if (X === G && ri >= 0 && i >= ri) continue;
       try { const b = elBase(s, i, X, ctx); if (!b) continue; if (!snapped) { phSnap(s, ph, 'el kuralı'); snapped = true; }
         const r = ekSolve(b, b.B, stage, X === S); Object.assign(ph.pose, r.pose);
@@ -19371,6 +19371,13 @@ function ekFix(s) {
         rep.push([ph.name, X, +r.errBall.toFixed(1), Math.round(r.pose['wrD' + X]), Math.round(r.pose['wrE' + X])]); } catch (e) { console.warn('el kuralı', e); } } });
   s.ekV = EK_V; return rep;
 }
+/* koç el kuralını geri alırsa o evrede bir daha uygulanmaz */
+if (typeof phUndoLast === 'function') { const _pu = phUndoLast; phUndoLast = function () { const s = session(), it = frItems(s)[FR.sel], u = it && (s.phUndo || []).filter(x => x.name === it.name).pop(); _pu.apply(this, arguments); if (u && u.why === 'el kuralı') { const ph = s.cur.phases.find(p => p.name === u.name); if (ph) ph.ekOff = true; } }; }
+/* videodan gelen otomatik düzeltmeler (bilek, top oturtma, iki video birleştirme) kolu yeniden yazar: ardından el kuralı yeniden uygulanır */
+function ekReset(s) { if (s && s.cur) for (const ph of s.cur.phases) delete ph.ek; }
+if (typeof bkFixSession === 'function') { const _f = bkFixSession; bkFixSession = function (s) { const n = _f.apply(this, arguments); if (n) ekReset(s); return n; }; }
+if (typeof ballSnap === 'function') { const _b = ballSnap; ballSnap = async function (s) { const n = await _b.apply(this, arguments); if (n) ekReset(s); return n; }; }
+if (typeof autoFuse === 'function') { const _a = autoFuse; autoFuse = async function (s) { const ok = await _a.apply(this, arguments); if (ok) ekReset(s); return ok; }; }
 setInterval(() => { try { if (document.hidden || !APP.data || APP._filmBusy || APP.view.playing || document.getElementById('elOv')) return; const s = session(); if (!s || !s.cur || (s.module && s.module !== 'sut')) return;
     const rep = ekFix(s); window.__ekRep = rep; if (!rep.length) return;
     APP.ver = (APP.ver || 0) + 1; APP.dirty = true; Store.touch('session', s); persist(); } catch (e) { console.warn('el kuralı', e); } }, 2500);
