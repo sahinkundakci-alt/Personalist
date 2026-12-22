@@ -3217,7 +3217,7 @@ function frame(now) {
     if (ca.t > 22) APP.camAnim = null; syncCams(c); APP.dirty = true;
   }
   try { applyCalm(); } catch (e) { }
-  if (APP.dirty && !APP._filmBusy) {
+  if (APP.dirty && !APP._filmBusy && !APP._figOff) {
     APP.dirty = false; const t0 = performance.now();
     try { drawAll(); } catch (e) { console.error(e); }
     const dtd = performance.now() - t0; APP.perf = APP.perf == null ? dtd : APP.perf * 0.8 + dtd * 0.2;
@@ -13278,7 +13278,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.53';
+const APP_VER = '9.54';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -19278,6 +19278,42 @@ KN_ILKE.armEarly = 'Çöküşten çıkarken kollar bacaklardan erken yükseliyor
         const w = d.createTreeWalker(d.body, 4); let n, hit = 0; while ((n = w.nextNode())) { const t = n.nodeValue.replace(/ağırlık merkezi ön-arka (\d+) cm, ideal (-?\d+) cm/g, (m, a, b) => { hit++; return `yükselişte ağırlık ayağın %${pc[1]}'${[1, 2, 5, 7, 8].includes(+pc[1] % 10) ? 'inde' : 'ünde'} (0 topuk, 100 parmak ucu), idealden yaklaşık ${Math.abs(a - b)} cm önde`; }); if (t !== n.nodeValue) n.nodeValue = t; }
         return hit ? '<!DOCTYPE html>' + d.documentElement.outerHTML : h; } catch (e) { return h; } };
     const h = _br2.apply(this, arguments); return h && typeof h.then === 'function' ? h.then(fin) : fin(h); }; }
+
+/* ===== v9.54 Figür kontrolü → onayla ve kapat · özet ekranı · sayı çelişkisi uyarısı ===== */
+const KPT = { open: null, sig: '' };
+const kpPath = s => { const b = s && s.ballPath; return b && b.v >= 2 && b.x && b.x.length ? b.x.reduce((a, v) => a + v, 0) / b.x.length : null; };
+const kpYer = x => `şut gözünün ${pkN(Math.abs(x))} cm ${x < 0 ? 'solunda' : 'sağında'}`;
+/* figür ile video ölçümleri arasındaki farklar */
+function pkConflicts(s) { const out = [], ctx = getCtx(); try { const x = kpPath(s); if (x != null) { const T = phaseTimes(s.cur), i = s.cur.phases.findIndex(q => q.name === 'Top Tutuş'); if (i >= 0) { const m = measure(evalForm(s.cur, T[i], ctx), ctx).ballX; if (m != null && Math.abs(m - x) > 4) out.push(`Topun yatay yeri: figür "${kpYer(m)}" diyor, önden video "${kpYer(x)}". Raporda önden video esas alınır.`); } } } catch (e) { }
+  try { const j = landingMetrics(s.cur, ctx); const k = s.cur.phases.length && j && j.jumpMax; if (s.flight && s.flight.h != null && k != null) { const raw = Math.max(...s.cur.phases.map(p => p.pose.jump || 0)); if (raw > 0 && Math.abs(raw - s.flight.h) > 6) out.push(`Sıçrama: figürde ${Math.round(raw)} cm, videodan ${Math.round(s.flight.h)} cm. Raporda video esas alınır.`); } } catch (e) { }
+  return out; }
+/* önden video doğrulanmışsa topun yatay yeri tek yerden (tutuş kartı) söylenir */
+{ const _fa = fullAnalysis; fullAnalysis = function (A, B, ctx) { const an = _fa.apply(this, arguments); try { const s = session(); if (s && kpPath(s) != null && A === s.cur) for (const a of an.anchors || []) if (/Top Tutuş|Çöküş|Yükseliş/.test(a.name)) a.rows = a.rows.filter(r => r.k !== 'ballX'); } catch (e) { } return an; }; }
+const kpShot = (it, s, w) => { try { return frRender(it, s, w, { show: { cur: true, ideal: false, dev: false, trail: false, tags: false } }).cv; } catch (e) { return null; } };
+const kpItems = s => s.cur.phases.map(p => ({ p, it: (FR.cache[s.id] || []).find(q => q.name === p.name && !q.extra && q.img) })).filter(q => q.it);
+const kpFit = c => { c.style.cssText = 'width:100%;height:auto;border-radius:8px;display:block'; return c; };
+const kpBox = (id, css) => { document.getElementById(id)?.remove(); const d = document.createElement('div'); d.id = id; d.style.cssText = css + ';background:#0e1319;color:#eef1f4;font-family:Barlow,Arial;overflow:auto;padding:14px;box-sizing:border-box'; return d; };
+const kpBtn = (t, pri) => `<button data-kp="${t[0]}" style="background:${pri ? '#e8590c' : '#1b222c'};color:#fff;border:0;border-radius:9px;padding:12px 18px;font-size:16px;font-weight:700">${t[1]}</button>`;
+/* 1 · figür bir kez, fotoğrafla yan yana */
+async function kpCheck(s) { try { await frPreload(s); } catch (e) { } return new Promise(res => { const ctx = getCtx(), T = phaseTimes(s.cur), ov = kpBox('kpChk', 'position:fixed;inset:0;z-index:9500'), C = pkConflicts(s);
+    ov.innerHTML = `<h2 style="margin:0 0 4px">Figür kontrolü</h2><p style="margin:0 0 10px;color:#9aa6b5">Solda çekim, sağda figür. Eşleşiyorsa onayla; figür kapanır.</p>${C.map(t => `<p style="border:1px solid #a98a1e;border-radius:8px;padding:8px 12px;color:#ffd666">⚠ ${esc(t)}</p>`).join('')}<div id="kpGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px"></div><div style="display:flex;gap:10px;margin-top:14px;position:sticky;bottom:0;background:#0e1319;padding:10px 0">${kpBtn(['back', '← Düzelt'])}${kpBtn(['ok', '✓ Figür doğru, onayla ve kapat'], true)}</div>`;
+    document.body.appendChild(ov); const G = ov.querySelector('#kpGrid');
+    for (const { p, it } of kpItems(s)) { const ph = kpShot(it, s, 420); if (!ph) continue; const fg = document.createElement('canvas'); fg.width = ph.width; fg.height = ph.height;
+      try { const c = frCalibFor(s, it), i = s.cur.phases.indexOf(p), g = fg.getContext('2d'); g.fillStyle = '#1b222c'; g.fillRect(0, 0, fg.width, fg.height); if (c) { const F = { ev: evalForm(s.cur, T[i], ctx) }, cam = new Camera(c.cam); cam.setup(it.w, it.h); const q = fg.width / it.w; g.drawImage(outlineLayer(F.ev, cam, it.w, it.h, q, ctx, { line: 'rgba(255,214,102,1)', fill: 'rgba(255,214,102,.45)', bone: 'rgba(20,20,20,.9)' }), 0, 0, fg.width, fg.height); } } catch (e) { console.warn('figür kontrolü', e); }
+      const d = document.createElement('div'); d.innerHTML = `<b>${esc(p.name)}</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px"></div>`; d.lastChild.append(kpFit(ph), kpFit(fg)); G.appendChild(d); }
+    ov.onclick = e => { const b = e.target.closest('[data-kp]'); if (!b) return; const ok = b.dataset.kp === 'ok'; ov.remove(); res(ok); }; }); }
+{ const _pd = pkDoneClick; pkDoneClick = async function (d, b, s, A) { if ('kpclose' in d) { KPT.open = null; onClose(); return true; } if (!('pkdone' in d)) return _pd.apply(this, arguments); if (!(await kpCheck(s))) return true; const r = await _pd.apply(this, arguments); KPT.open = null; onClose(); kpTick(); return r; }; }
+/* 2 · özet ekranı: figür çizimi tamamen durur */
+function kpSum(s, stage) { const ov = kpBox('kpSum', 'position:absolute;inset:0;z-index:40'), p = player(), C = pkConflicts(s); let F = []; try { const g = rpGroups(s); F = [g.top, ...g.add].filter(Boolean); } catch (e) { }
+  const post = []; for (const sec of (s.measurement && s.measurement.sections) || []) for (const r of sec.rows || []) if (r.level === 'warn' || r.level === 'bad') post.push(`<li style="color:${r.level === 'bad' ? '#ff7b72' : '#ffd666'}">${esc(r.label)}: ${esc(String(r.val))} ${esc(r.unit || '')}</li>`);
+  ov.innerHTML = `<h2 style="margin:0">${esc(p.name || 'Sporcu')} · ${esc(s.label || 'Şut analizi')}</h2><p style="margin:4px 0 10px;color:#3ccf7a">✓ Figür onaylandı ve kapatıldı</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${kpBtn(['rep', '📄 Rapor'], true)}${kpBtn(['film', '🎬 Video'])}${kpBtn(['fig', '🧍 Figürü aç'])}${kpBtn(['kk', 'Kare kare'])}</div>${C.map(t => `<p style="color:#ffd666">⚠ ${esc(t)}</p>`).join('')}${F.length ? `<h3 style="margin:8px 0">Ana bulgular</h3><ul>${F.map(n => `<li><b>${esc((n.txt || (n.r ? n.r.label + (n.val ? ': ' + n.val : '') : '')).replace(/^./, c => c.toLocaleUpperCase('tr')))}</b>${n.ph ? ' · ' + esc(n.ph) : ''}</li>`).join('')}</ul>` : ''}${post.length ? `<h3 style="margin:8px 0">Duruş</h3><ul>${post.join('')}</ul>` : ''}<h3 style="margin:8px 0">Evreler</h3><div id="kpPh" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px"></div>`;
+  stage.appendChild(ov); const G = ov.querySelector('#kpPh'); frPreload(s).then(() => { if (!G.isConnected) return; for (const { p: q, it } of kpItems(s)) { const c = kpShot(it, s, 360); if (!c) continue; const d = document.createElement('figure'); d.style.margin = 0; d.innerHTML = `<figcaption style="font-size:13px;color:#9aa6b5">${esc(q.name)}</figcaption>`; d.prepend(kpFit(c)); G.appendChild(d); } });
+  ov.onclick = e => { const b = e.target.closest('[data-kp]'); if (!b) return; const k = b.dataset.kp; if (k === 'fig') { KPT.open = s.id; kpTick(); } else if (k === 'film') openFilm(); else if (k === 'kk') openFrames(); else { KPT.open = s.id; kpTick(); try { APP.view.tab = 'report'; refreshTab(); document.querySelector('[data-tab="report"]')?.click(); } catch (er) { } } }; }
+function kpTick() { try { const s = APP.data && session(), stage = document.getElementById('stage'); if (!s || !stage || APP._filmBusy) return; const ok = !!(s.pk && pkState(s) === 'ok'), want = ok && KPT.open !== s.id, cur = document.getElementById('kpSum'), sig = want ? s.id + '|' + s.appr.sig + '|' + s.appr.done : '';
+    if (cur && sig !== KPT.sig) cur.remove(); if (want && !document.getElementById('kpSum')) { APP.view.playing = false; if (getComputedStyle(stage).position === 'static') stage.style.position = 'relative'; kpSum(s, stage); } KPT.sig = sig; if (APP._figOff && !want) APP.dirty = true; APP._figOff = want;
+    let back = document.getElementById('kpBack'); if (ok && !want) { if (!back) { back = document.createElement('button'); back.id = 'kpBack'; back.textContent = '▣ Figürü kapat'; back.style.cssText = 'position:absolute;right:10px;bottom:10px;z-index:39;background:#1b222c;color:#fff;border:1px solid #3a4556;border-radius:9px;padding:9px 14px'; back.onclick = () => { KPT.open = null; kpTick(); }; stage.appendChild(back); } } else back?.remove(); } catch (e) { console.warn('özet', e); } }
+setInterval(() => { if (!document.hidden) kpTick(); }, 700);
+{ const _pb = pkDoneBtns; pkDoneBtns = function (s, A) { const h = _pb.apply(this, arguments); return pkState(s) === 'ok' ? h + '<button data-kpclose>▣ Kapat</button>' : h.replace('✓ Onayla, rapora ve videoya aktar', '✓ Figürü kontrol et ve kapat'); }; }
 
 
 </script>
