@@ -13278,7 +13278,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.51';
+const APP_VER = '9.52';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -17921,7 +17921,7 @@ function knGraph(s, ctx) { s = s || session(); ctx = ctx || getCtx(); const an =
   const best = new Map(); for (const x of raw) { if (!x.r || x.r.level === 'ok') continue; x.f0 = x.ph === f0n && /^ball|elbowAlign/.test(x.k); x.id = x.k + (x.f0 ? '@0' : ''); x.sev = x.txt ? 1.2 : sev(x.r); x.reg = knRegOf(x.k, x.f0); const o = best.get(x.id); if (!o || x.sev > o.sev) best.set(x.id, x); }
   const nodes = [...best.values()]; const edges = [];
   for (const ru of KN_RULES) for (const a of nodes) { if (a.k !== ru.f || (ru.f0 && !a.f0) || (ru.sign && Math.sign(a.r.diff) !== ru.sign)) continue;
-    for (const b of nodes) if (b !== a && ru.t.includes(b.k) && b.pi >= a.pi && !edges.some(e => e.a === a && e.b === b)) edges.push({ a, b, why: ru.why }); }
+    for (const b of nodes) if (b !== a && ru.t.includes(b.k) && b.pi >= a.pi && !edges.some(e => e.a === a && e.b === b)) edges.push({ a, b, why: ru.f === 'kneeS' && ru.sign === 1 && !/Çöküş|Top Tutuş/.test(a.ph) ? 'bacaklar geç açılıyor; itiş topa zamanında yetişmiyor' : ru.why }); }
   const inc = n => edges.filter(e => e.b === n), out = n => edges.filter(e => e.a === n);
   const roots = nodes.filter(n => out(n).length && !inc(n).length);
   const chains = []; for (const r of roots.sort((x, y) => y.sev - x.sev)) { const c = [r], seen = new Set([r]); let cur = r; for (;;) { const nx = out(cur).map(e => e.b).filter(b => !seen.has(b)).sort((x, y) => y.sev - x.sev)[0]; if (!nx) break; c.push(nx); seen.add(nx); cur = nx; } chains.push(c); }
@@ -19132,6 +19132,114 @@ document.addEventListener('click', e => { if (e.target.closest && e.target.close
 function pkHeelTable(s) { if (!s.pk || !s.pk.tr) return ''; const r = s.cur.phases.filter(p => p.name !== 'Yuvarlanma Başı').map(p => { const o = pkHeelNow(s, p.name); return o ? `<tr><td>${esc(p.name)}</td><td>${pkN(o.R)} cm</td><td>${pkN(o.L)} cm</td><td>${o.air > 1 ? pkN(o.air) + ' cm' : 'yerde'}</td></tr>` : ''; }).join(''); return `<div style="page-break-inside:avoid"><h3 style="margin:14px 0 4px">Topuk ve ayak ucu</h3><table class="dv" style="width:100%;font-size:13px"><tr><th style="text-align:left">Evre</th><th style="text-align:left">Sağ topuk–yer</th><th style="text-align:left">Sol topuk–yer</th><th style="text-align:left">Ayak ucu–yer</th></tr>${r}</table></div>`; }
 /* evre karesi sporcuya yakınlaştırılır */
 function pkCrop(R, s, name, it) { const cv = R.cv; try { const c = frCalibFor(s, it), i = s.cur.phases.findIndex(q => q.name === name); if (!c || i < 0) return cv; const ev = evalForm(s.cur, phaseTimes(s.cur)[i], getCtx()), J = ev.sk.J, cam = new Camera(c.cam); cam.setup(cv.width, cv.height); const P = ['head', 'wrR', 'wrL', 'elR', 'elL', 'hipR', 'hipL', 'knR', 'knL', 'toeR', 'toeL', 'heelR', 'heelL'].map(k => cam.proj(J[k])).concat(ev.ball && ev.ballState === 'held' ? [cam.proj(ev.ball)] : []); const x0 = Math.min(...P.map(q => q[0])), x1 = Math.max(...P.map(q => q[0])), y0 = Math.min(...P.map(q => q[1])), y1 = Math.max(...P.map(q => q[1])), h = (y1 - y0) * 1.26, w = Math.max(h * 0.62, (x1 - x0) * 1.3), cx = (x0 + x1) / 2, sy = clamp(y0 - (y1 - y0) * 0.17, 0, Math.max(0, cv.height - h)), sx = clamp(cx - w / 2, 0, Math.max(0, cv.width - w)); if (!(h > 60) || h > cv.height) return cv; const o = document.createElement('canvas'); o.width = Math.round(Math.min(w, cv.width)); o.height = Math.round(h); o.getContext('2d').drawImage(cv, sx, sy, o.width, o.height, 0, 0, o.width, o.height); return o; } catch (e) { return cv; } }
+
+
+/* ===== v9.52 Denge onarımı · tek değer / tek ana neden · APK kaydı · düğme tepkisi ===== */
+
+/* 1) Ağırlık merkezi ayakların ortasına göre ölçülür (önceden sahanın sabit noktasına göreydi) */
+{ const _m52 = measure; measure = function (ev, ctx) { const m = _m52.apply(this, arguments); try { const J = ev.sk.J, P = [J.heelR, J.ballFR, J.heelL, J.ballFL]; if (P.every(Boolean) && m.com) { m.comZ = (m.com[2] - (P[0][2] + P[1][2] + P[2][2] + P[3][2]) / 4) * 100; m.comX = (m.com[0] - (P[0][0] + P[1][0] + P[2][0] + P[3][0]) / 4) * 100; } } catch (e) { } return m; }; }
+
+/* 2) Eski / dengesiz ideal referansı onarılır (eski ideal s.idealPrev'de saklanır) */
+const DUZ = { seen: new WeakSet() };
+function duzBad(form, ctx) { const T = phaseTimes(form); return form.phases.some((ph, i) => { if (!ph.plant) return false; const ev = evalForm(form, T[i], { ...ctx, ball: false }), m = measure(ev, ctx); return m.comZ < -8 || m.comZ > 10; }); }
+function duzFresh(ctx) { const nf = defaultIdealShot(Object.assign({}, ctx, { shootSide: 'R', eyeSide: 'R' })); if (ctx.shootSide === 'L') mirrorForm(nf); return nf; }
+function duzIdeal(s, quiet) { try { s = s || session(); if (!s || !s.ideal || (s.module || 'sut') !== 'sut' || DUZ.seen.has(s.ideal)) return false; const ctx = getCtx();
+    if (s.idealV >= 5 && !duzBad(s.ideal, ctx)) { DUZ.seen.add(s.ideal); return false; }
+    const old = !(s.idealV >= 5), bad = duzBad(s.ideal, ctx); let changed = false;
+    if (bad || (old && !s.idealAdj)) { const nf = duzFresh(ctx); s.idealPrev = s.ideal; s.ideal = nf; delete s.idealBase; delete s.idealAdj; delete s.athPlan; delete s.athV; changed = true; }
+    s.idealV = 5; DUZ.seen.add(s.ideal);
+    if (changed) { try { if (typeof athRun === 'function') athRun(s); } catch (e) { console.warn('ideal uyarlama', e); } DUZ.seen.add(s.ideal); APP.ver = (APP.ver || 0) + 1; APP.dirty = true; }
+    for (const t of APP.data.templates) { if ((t.module || 'sut') !== 'sut' || t.idealV >= 5 || !/Personalist İdeal Şut/.test(t.name || '')) continue; t.form = duzFresh(Object.assign({}, ctx, { shootSide: 'R' })); t.idealV = 5; try { Store.touch('template', t); } catch (e) { } }
+    try { Store.touch('session', s); persist(); } catch (e) { }
+    if (changed && !quiet) toast('İdeal referans güncellendi (eski şablon dengesizdi). Raporu yeniden al.', 5000); return changed; } catch (e) { console.warn('ideal onarım', e); return false; } }
+setInterval(() => { if (document.hidden || APP._filmBusy) return; const s = APP.data && session(); if (s && s.ideal && !DUZ.seen.has(s.ideal)) { if (duzIdeal(s)) { try { bump(); } catch (e) { } } } }, 1500);
+
+/* Stop şutta ilk temasta ağırlığın geride olması hızdandır; sonraki evrelerde aranmaya devam eder */
+{ const _fa = fullAnalysis; fullAnalysis = function (A, B, ctx) { const an = _fa.apply(this, arguments); try { if (shotIsStop()) { const a = (an.anchors || [])[0]; if (a) for (const r of a.rows) if (r.k === 'comZ' && r.diff < 0) r.level = 'ok'; }
+    /* kol aşağıdayken dirsek açılması güvenilir ölçülemez */ for (const a of an.anchors || []) if (/Top Tutuş|Çöküş|Yükseliş|Tetik/.test(a.name)) a.rows = a.rows.filter(r => r.k !== 'flare'); } catch (e) { } return an; }; }
+
+/* 3) Sıçrama tek değer: videodan ölçülen havada kalış */
+if (typeof landingMetrics === 'function') { const _lm = landingMetrics; landingMetrics = function (form) { const r = _lm.apply(this, arguments); try { const s = session(); if (r && s && form === s.cur && s.flight && s.flight.h != null) r.jumpMax = s.flight.h; } catch (e) { } return r; }; }
+
+/* 4) Yanlış neden bağları */
+for (const ru of KN_RULES) { if (ru.f === 'ballY' && ru.sign === -1) ru.t = ru.t.filter(k => k !== 'wrist'); if (ru.f === 'rhythm') ru.t = ru.t.filter(k => k !== 'jumpMax'); }
+
+/* Kök neden grafiği bir rapor boyunca bir kez çözülür */
+const DUZC = { on: 0, m: new Map() };
+{ const _kg = knGraph; knGraph = function (s, ctx) { if (!DUZC.on) return _kg.apply(this, arguments); const k = s || session(); if (!DUZC.m.has(k)) DUZC.m.set(k, _kg.apply(this, arguments)); return DUZC.m.get(k); }; }
+
+/* 5) Rapor temizliği: tek ana neden, tek değer, veliye uygun dil */
+const DUZ_KOK = 'Hatalı görünen bir hareketin nedeni, çok daha önceki bir anda olabilir. Buna kök neden diyoruz.';
+function duzReport(html) {
+  if (typeof html !== 'string' || !/<html[\s>]/i.test(html)) return html;
+  const doc = new DOMParser().parseFromString(html, 'text/html'), B = doc.body, s = session(); doc.documentElement.lang = 'tr';
+  const all = q => Array.from(B.querySelectorAll(q));
+  all('.issue.why').forEach(e => e.remove());                       // ikinci "Ana neden" kartı
+  all('.st').forEach(e => { if (/Nereden başlamalı/.test(e.textContent)) e.remove(); });
+  all('.rr .rrh b').forEach(b => { if (/^Ana kusur/.test(b.textContent)) b.textContent = 'Tutuş ve top yolu'; });
+  const tutusBad = all('.rr.bad, .rr.warn').some(e => /Tutuş ve top yolu/.test(e.textContent));
+  if (tutusBad) all('.wa.w-ok').forEach(w => { if (/Tutuş|Omuz ve dirsek/.test((w.querySelector('h3') || {}).textContent || '')) { const p = Array.from(w.querySelectorAll('p')).find(p => /İdeale yakın/.test(p.textContent)); if (p) { p.textContent = 'Bu bölümde fark var: fotoğraflar kısmındaki "Tutuş ve top yolu" bölümüne bakılmalı.'; w.classList.replace('w-ok', 'w-warn'); } } });
+  /* bölüm ve tablo tekrarları */
+  const seen = new Set(); all('.card.issue > h3').forEach(h => { if (!/Baş yana eğimi/.test(h.textContent)) return; if (seen.has(h.textContent)) h.parentElement.remove(); else seen.add(h.textContent); });
+  if (s.ballFly && !s.ballFly.bad && s.ballFly.v) all('tr').forEach(tr => { const c = tr.cells[0]; if (c && c.textContent.trim() === 'Çıkış Hızı') tr.remove(); });
+  all('h2, h3, h4').forEach(h => { if (!/Bu Analizde Ölçülmeyenler/i.test(h.textContent)) return; let n = h.nextElementSibling; while (n && /^(P|UL|OL)$/.test(n.tagName)) { const x = n.nextElementSibling; n.remove(); n = x; } h.remove(); });
+  all('.cmpl').forEach(e => e.remove());
+  all('tr').forEach(tr => { const c = tr.cells; if (c[0] && /Dirsek Dışa Açılma/.test(c[0].textContent) && Math.abs(parseFloat((c[c.length - 1].textContent || '').replace('−', '-').replace('+', ''))) >= 20) tr.remove(); });
+  /* avuç boşluğu: model tahmini ile varsayılan değer çeliştiği için rapora yazılmaz; temas tablosu kalır */
+  all('tr, .kv > div, .card.issue, .rr, li, .wa, .met, .d > div').forEach(e => { const t = e.textContent.trim(); if (/^(Tutuş · )?Avuç boşluğu/.test(t) && t.length < 260 && /(tahmin|ideal 1)/.test(t)) e.remove(); });
+  all('.iss').forEach(e => { if (/Tutuş · Avuç boşluğu/.test(e.textContent)) e.remove(); });
+  if (/Son temas eden parmaklar\s*orta ve yüzük/.test(B.textContent)) all('td').forEach(td => { if (/^(işaret.orta|isaret-orta)$/.test(td.textContent.trim())) td.textContent = 'orta–yüzük'; });
+  /* denge tek kaynaktan: yan video tablosu varsa ikinci (model) tablo çıkar */
+  if (all('.rr').some(e => /Denge · yan videodan/.test(e.textContent))) all('h2, h3, h4, b').forEach(h => { if (!/Denge · ağırlık merkezi \(3B\)/.test(h.textContent)) return; const box = h.closest('.rr, .card'); if (box && box.textContent.length < 2500) box.remove(); else { let n = h.nextElementSibling; while (n && !/^H[1-4]$/.test(n.tagName) && !n.classList.contains('rr') && !n.classList.contains('part')) { const x = n.nextElementSibling; n.remove(); n = x; } h.remove(); } });
+  /* yan video tablosunda video esastır; model ikinci görüşü gösterilmez */
+  all('.rr td .note').forEach(e => { if (/model %/.test(e.textContent)) e.remove(); });
+  all('.rr p').forEach(p => { if (/model ikinci görüştür/.test(p.textContent)) p.textContent = p.textContent.replace(/,? model ikinci görüştür \(⚠ = ikisi ayrışıyor, video esas\)/, ''); });
+  const heel = all('.rr').find(e => /Denge · yan videodan/.test(e.textContent));
+  if (heel) { const p = doc.createElement('p'); p.textContent = shotIsStop(s) ? 'Stop şutta hızdan dolayı ilk temasta ağırlık geride kalabilir; çöküş ve kalkışta ayakların üstüne dönmüş olmalıdır.' : 'Duran şutta ağırlık ilk andan itibaren ayakların üstünde olmalıdır.'; heel.appendChild(p); }
+  all('.rr .rrh').forEach(h => { const b = h.querySelector('b'); if (b && /Top–Göz Dikey/.test(b.textContent)) b.textContent = /Çöküş/.test(h.textContent) ? 'Çöküşte top erken yükseliyor' : 'Top yüksekliği (göze göre)'; });
+  let jTxt = null; try { const ji = landingMetrics(s.ideal, getCtx()); if (s.flight && s.flight.h != null && ji && ji.jumpMax) jTxt = `sıçrama ${Math.round(s.flight.h)} cm (ideal ${Math.round(ji.jumpMax)})`; } catch (e) { }
+  /* metin düzeltmeleri */
+  const lateKnee = !/Dizler fazla bükük[^A-Za-z]{0,3}Çöküş/.test(B.textContent);
+  const R = [...(jTxt ? [[/sıçrama \d+ cm \(ideal \d+\)/g, jTxt]] : []), [/\bSen: /g, 'Sporcu: '], [/senin çekim açından/g, 'sporcunun çekim açısından'], [/Top–Göz Dikey \(Y, \+yukarı\)/g, 'Top yüksekliği (göze göre)'], [/ · çöküş standarttan [\d.]+° sığ/g, ''], ...(lateKnee ? [[/Çöküş çok derin; yükselişte zaman ve denge kaybı oluyor/g, 'Bacaklar geç açılıyor; itiş topa zamanında yetişmiyor'], [/çöküş çok derin; yükselişte zaman ve denge kaybı oluyor/g, 'bacaklar geç açılıyor; itiş topa zamanında yetişmiyor']] : []), [/Güven: (düşük|orta|yüksek)/g, ''], [/\bSen · /g, 'Sporcu · '], [/Solda senin çekimin;/g, 'Solda sporcunun çekimi;'], [/beyaz: sen,/g, 'beyaz: sporcu,'], [/senin çekildiğin açıdan/g, 'sporcunun çekildiği açıdan'], [/Durarak attığın bu şut/g, 'Durarak atılan bu şut'], [/kuvveti ve dengeyi aynı anda yönetmek zorunda kalıyorsun/g, 'kuvvet ve dengenin aynı anda yönetilmesi gerekiyor'],
+    [/Dizler ayak ucunu geçince ağırlık parmak uçlarına biniyor; düşmemek için öne sıçrıyorsun/g, 'Dizler ayak ucunu geçince ağırlık parmak uçlarına biniyor; sporcu dengede kalmak için öne sıçrıyor'], [/Öne sıçrıyorsun/g, 'Öne sıçrama var'], [/Topu en verimli anından önce, güç bitmeden bırakıyorsun/g, 'Top en verimli andan önce, güç bitmeden bırakılıyor'], [/Çöküşte dizlerin ayak ucunu geçiyor/g, 'Çöküşte dizler ayak ucunu geçiyor'],
+    [/Yana sapma bu videodan ölçülemedi/g, 'Topun uçuştaki yana sapması bu videodan ölçülemedi'], [/\bisaret\b/g, 'işaret'], [/işaret-orta/g, 'işaret–orta'], [/ \(-?\d+\) — /g, ' — '], [/SkillSet Pro · /g, ''], [/·\s+·/g, '·'], [/(\d{4}-\d{2}-\d{2}) · \1/g, '$1'], [/DEĞIŞIKLIK/g, 'DEĞİŞİKLİK'], [/\bIKI BACAK BIRBIRINE/g, 'İKİ BACAK BİRBİRİNE'],
+    [/Hatalı olduğunu düşündüğümüz (herhangi )?bir hareketin nedeni,[^.]*\. Buna kök neden diyeceğiz\./g, DUZ_KOK], [/Hatalı olduğunu düşündüğümüz bir hareketin nedeni, çoğu zaman daha öncesindeki bir durumdan gelir; buna kök neden diyoruz\./g, DUZ_KOK], [/Kök neden: Hatalı görünen/g, 'Hatalı görünen'], [/Sıçrama (\d+) cm az/g, 'Sıçrama idealden $1 cm az']];
+  const w = doc.createTreeWalker(B, 4); let n; while ((n = w.nextNode())) { if (/^(SCRIPT|STYLE)$/.test(n.parentNode.tagName)) continue; let t = n.nodeValue; for (const [a, b] of R) t = t.replace(a, b); if (t !== n.nodeValue) n.nodeValue = t; }
+  all('p').forEach(p => { if (!p.textContent.trim() && !p.children.length) p.remove(); });
+  return '<!DOCTYPE html>' + doc.documentElement.outerHTML; }
+{ const _br = buildReport; buildReport = function (level) { const s = session(); duzIdeal(s, true); DUZC.on++; const end = () => { if (--DUZC.on <= 0) { DUZC.on = 0; DUZC.m.clear(); } }; const fin = h => { try { return level === 'rehber' ? h : duzReport(h); } catch (e) { console.warn('rapor temizliği', e); return h; } };
+    let h; try { h = _br.apply(this, arguments); } catch (e) { end(); throw e; } if (h && typeof h.then === 'function') return h.then(x => { end(); return fin(x); }, e => { end(); throw e; }); end(); return fin(h); }; }
+
+/* 6) APK: dosya Belgeler/Personalist'e parça parça yazılır; paylaşım yalnız istenirse */
+const apkNative = () => { const C = window.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.Filesystem ? C : null; };
+const b64Of = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
+async function apkSave(filename, data) { const FS = apkNative().Plugins.Filesystem, blob = data instanceof Blob ? data : new Blob([data]), CH = 3 * 262144, path = 'Personalist/' + filename, directory = 'DOCUMENTS';
+  const first = await FS.writeFile({ path, data: await b64Of(blob.slice(0, CH)), directory, recursive: true });
+  for (let i = CH; i < blob.size; i += CH) { await FS.appendFile({ path, data: await b64Of(blob.slice(i, i + CH)), directory }); duzBusy(`⏳ Kaydediliyor · %${Math.round(Math.min(1, (i + CH) / blob.size) * 100)}`); }
+  duzBusy(); return first && first.uri; }
+function duzSaved(filename, uri) { let d = document.getElementById('duzSv'); if (d) d.remove(); d = document.createElement('div'); d.id = 'duzSv'; d.innerHTML = `<div><b>✓ Kaydedildi</b><span>Belgeler / Personalist / ${esc(filename)}</span></div><button class="btn pri" data-sh>Paylaş</button><button class="btn" data-x>Tamam</button>`;
+  d.addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-sh')) { const C = apkNative(); try { await C.Plugins.Share.share({ title: filename, files: [uri], dialogTitle: 'Gönder' }); } catch (er) { } } d.remove(); }); document.body.appendChild(d); }
+{ const _dl = download; download = async function (filename, data) { if (!apkNative()) return _dl.apply(this, arguments);
+    try { duzBusy('⏳ Kaydediliyor…'); const uri = await apkSave(filename, data); duzSaved(filename, uri); return true; } catch (e) { duzBusy(); console.warn('apk kayıt', e); toast('Kaydedilemedi: ' + (e && e.message || e) + '. Depolama alanını kontrol et.', 7000); return false; } }; }
+if (typeof saveBlob === 'function') { const _sb = saveBlob; saveBlob = async function (blob, fn) { return apkNative() ? download(fn, blob) : _sb.apply(this, arguments); }; }
+{ const _ac = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (apkNative() && this.download && /^(blob|data):/.test(this.href)) { const name = this.download; fetch(this.href).then(r => r.blob()).then(b => download(name, b)).catch(e => toast('Kaydedilemedi: ' + e.message)); return; } return _ac.apply(this, arguments); };
+  document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[download]'); if (a && apkNative() && /^(blob|data):/.test(a.href)) { e.preventDefault(); a.click(); } }, true); }
+
+/* 7) Düğme tepkisi: basınca çöker, titrer; uzun işte "çalışıyor" görünür */
+function duzBusy(t) { let d = document.getElementById('duzBusy'); if (!t) { if (d) d.remove(); return; } if (!d) { d = document.createElement('div'); d.id = 'duzBusy'; document.body.appendChild(d); } d.textContent = t; }
+{ const st = document.createElement('style'); st.textContent = `button,[role=button],summary{touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .07s,filter .07s}
+  button.pressed,button:active:not(:disabled),[role=button]:active,summary:active{transform:scale(.94)!important;filter:brightness(1.35)!important}
+  #duzBusy{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99999;background:#f5a623;color:#111;font:700 15px Barlow,Arial;padding:9px 18px;border-radius:20px;box-shadow:0 4px 18px rgba(0,0,0,.45);pointer-events:none}
+  #duzSv{position:fixed;left:12px;right:12px;bottom:14px;z-index:99998;display:flex;gap:8px;align-items:center;background:#15181c;color:#fff;border:1px solid #3ccf7a;border-radius:12px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.5)}#duzSv div{flex:1;min-width:0}#duzSv b{display:block;color:#3ccf7a}#duzSv span{font-size:12px;color:#aab3bf;word-break:break-all}`; document.head.appendChild(st); }
+document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('button,[role=button],summary'); if (!b || b.disabled) return; b.classList.add('pressed'); const off = () => { setTimeout(() => b.classList.remove('pressed'), 90); removeEventListener('pointerup', off); removeEventListener('pointercancel', off); }; addEventListener('pointerup', off); addEventListener('pointercancel', off); try { navigator.vibrate && navigator.vibrate(12); } catch (er) { } }, true);
+const DUZ_HEAVY = /rapor|önizle|belgesel|uygula|pdf|onayla|birleştir|kare.*işle|otomatik|sunum|özet/i;
+let DUZ_PASS = null;
+addEventListener('click', e => { const b = e.target.closest && e.target.closest('button'); if (!b || b === DUZ_PASS || b.disabled || !DUZ_HEAVY.test(b.textContent) || b.closest('#duzSv')) return; e.stopImmediatePropagation(); e.preventDefault(); duzBusy('⏳ Çalışıyor…');
+  requestAnimationFrame(() => setTimeout(() => { DUZ_PASS = b; try { b.click(); } finally { DUZ_PASS = null; setTimeout(() => { const d = document.getElementById('duzBusy'); if (d && /Çalışıyor/.test(d.textContent)) d.remove(); }, 30); } }, 0)); }, true);
+
+/* 8) Hafifletme: rapor kırpımları bir kez çizilir, veri değişmedikçe yeniden kullanılır */
+if (typeof tkCrop === 'function') { const _tc = tkCrop, C = new Map(); tkCrop = function (s, ph, reg, size = 320) { const k = `${s.id}|${ph}|${reg}|${size}`, sig = `${APP.ver}|${(FR.cache[s.id] || []).length}|${JSON.stringify(s.cur).length}|${JSON.stringify(s.ideal).length}`, h = C.get(k);
+    if (h && h.sig === sig && h.cur === s.cur && h.ideal === s.ideal && performance.now() - h.at < 120000) return h.v; const v = _tc.apply(this, arguments); if (v) { C.set(k, { sig, v, cur: s.cur, ideal: s.ideal, at: performance.now() }); if (C.size > 60) C.delete(C.keys().next().value); } return v; }; }
 
 
 </script>
