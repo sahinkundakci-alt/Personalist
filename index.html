@@ -11991,7 +11991,7 @@ if (typeof idealUpgradeV2 === 'function') { const _iu = idealUpgradeV2; idealUpg
 if (typeof importApplyInner === 'function') { const _ia5 = importApplyInner; importApplyInner = function () { const o = APP._imp; const before = new Set(); try { for (const p of APP.data.players) for (const s of p.sessions) before.add(s.id); } catch (e) { }
   _ia5(); try { const v = o && o.session && o.session.video; if (!v) return; let ns = null; for (const p of APP.data.players) for (const s of p.sessions) if (!before.has(s.id)) ns = s; if (ns && ballPathSet(ns, v)) persist(); } catch (e) { console.warn('top yolu', e); } }; }
 function ballPathSet(s, v) { const bx = v.ballX; if (!bx || !Array.isArray(bx.t) || !Array.isArray(bx.x) || bx.t.length < 4) return false; const G = ['yan', 'alt', 'arka', 'ust', 'on'], cg = q => q && typeof q === 'object' ? { s: G.includes(q.s) ? q.s : null, g: G.includes(q.g) ? q.g : null } : null;
-  s.ballPath = { dipT: isFinite(+v.ballDipT) ? +v.ballDipT : null, t: bx.t.slice(0, 120).map(Number), x: bx.x.slice(0, 120).map(v => isFinite(+v) ? clamp(+v, -60, 60) : null), sweep: isFinite(+v.ballSweep) ? +v.ballSweep : null, grip: v.gripF ? { pre: cg(v.gripF.pre), post: cg(v.gripF.post), swT: isFinite(+v.gripF.swT) ? +v.gripF.swT : null } : null }; return true; }
+  s.ballPath = { v: +v.ballV || 0, manual: !!v.ballManual, dipT: isFinite(+v.ballDipT) ? +v.ballDipT : null, t: bx.t.slice(0, 120).map(Number), x: bx.x.slice(0, 120).map(v => isFinite(+v) ? clamp(+v, -60, 60) : null), sweep: isFinite(+v.ballSweep) ? +v.ballSweep : null, grip: v.gripF ? { pre: cg(v.gripF.pre), post: cg(v.gripF.post), swT: isFinite(+v.gripF.swT) ? +v.gripF.swT : null } : null }; return true; }
 /* yandan evre zamanı → önden video zamanı (iki video eş zamanlı değil): çöküş ↔ önden çöküş, bırakış ↔ bırakış */
 function bpMapT(s, tSide) { const bp = s.ballPath, T = phaseTimes(s.cur), P = s.cur.phases, ri = P.findIndex(q => q.release), di = P.findIndex(q => /Çöküş/.test(q.name)); if (ri < 0) return tSide; const sD = di >= 0 ? T[di] - T[ri] : null, fD = bp && bp.dipT;
   if (sD == null || fD == null || sD >= 0 || fD >= 0) return tSide; if (tSide <= sD) return fD + (tSide - sD); if (tSide >= 0) return tSide; return fD + (tSide - sD) * (0 - fD) / (0 - sD); }
@@ -13278,7 +13278,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.52';
+const APP_VER = '9.53';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -15316,9 +15316,11 @@ const GRIP_TR = { yan: ['yanda', 'on the side'], alt: ['altında', 'under'], ark
 function steadyBallFrame(m, i, back = 5, fwd = 1) { const idx = []; for (let j = Math.max(0, i - back - 2); j <= Math.min(m.frames.length - 1, i + fwd + 2); j++) if (m.frames[j] && m.frames[j].ball && m.frames[j].Ls) idx.push(j); if (idx.length < 3) return i;
   const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1], mx = med(idx.map(j => m.frames[j].ball.x)), my = med(idx.map(j => m.frames[j].ball.y)); let best = i, bd = 1e9;
   for (const j of idx) { if (j < i - back || j > i + fwd) continue; const b = m.frames[j].ball, d = Math.hypot(b.x - mx, (b.y - my) * m.h / m.w) + Math.abs(j - i) * 0.004; if (d < bd) { bd = d; best = j; } } return best; }
+function ballNearHands(m, i) { try { const f = m.frames[i], b = f.ball, r = b.r * m.w; return ['wrR', 'wrL'].every(k => { const w = px(m, f, LM[k]); return Math.hypot(w[0] - b.x * m.w, w[1] - b.y * m.h) < 2.6 * r; }); } catch (e) { return false; } }
 async function gripPhoto(m, i, mode) {
   if (mode === 'grip') i = steadyBallFrame(m, i);
   const f = m.frames[i]; await seekTo(m.el, f.tv); const p = k => px(m, f, k), XL = m.res.lab === false ? (X => X === 'R' ? 'L' : 'R') : (X => X), S = (SS.ath && SS.ath.side) === 'L' ? 'L' : 'R', G = S === 'R' ? 'L' : 'R';
+  if (!ballNearHands(m, i)) throw new Error('top takibi güvenilmez: ' + mode);
   const b = f.ball, bx = b.x * m.w, by = b.y * m.h, br = b.r * m.w; const pts = [LM.nose, LM.shR, LM.shL, LM.hipR, LM.hipL, LM.wrR, LM.wrL].map(p).concat([[bx - br, by - br], [bx + br, by + br]]);
   let x0 = Math.min(...pts.map(q => q[0])), x1 = Math.max(...pts.map(q => q[0])), y0 = Math.min(...pts.map(q => q[1])), y1 = Math.max(...pts.map(q => q[1])); const hh = y1 - y0; y0 -= hh * 0.22; y1 += hh * 0.08;
   const cx = (x0 + x1) / 2, ww = Math.max(x1 - x0 + hh * 0.3, (y1 - y0) * 0.8); x0 = Math.max(0, cx - ww / 2); x1 = Math.min(m.w, cx + ww / 2); y0 = Math.max(0, y0); y1 = Math.min(m.h, y1);
@@ -15579,7 +15581,7 @@ function trackOf(K) {
 { const _pb = ppfaBody; ppfaBody = function (o) { _pb(o); const K = doneMedia('skill'); if (!K || !o.session) return;
   try { const tr = trackOf(K); if (tr) o.session.track = tr; } catch (e) { console.warn('hareket izi', e); }
   /* önden videodan diz zaman çizgisi + önden fotoğraftan yapısal diz hizası */
-  try { const KF = doneMedia('skillF'); if (KF && KF.res && KF.res.kneeT && KF.res.kneeT.t.length >= 4) { o.session.video = o.session.video || {}; o.session.video.kneeF = KF.res.kneeT; } if (KF && KF.res) { const v = o.session.video = o.session.video || {}; if (KF.res.ballT && KF.res.ballT.t.length >= 4) v.ballX = KF.res.ballT; if (KF.res.grip) v.gripF = KF.res.grip; if (KF.res.sweep != null) v.ballSweep = KF.res.sweep; if (KF.res.dip >= 0 && KF.res.relF >= 0) v.ballDipT = Math.round(KF.res.s.tr[KF.res.dip] - KF.res.s.tr[KF.res.relF]);
+  try { const KF = doneMedia('skillF'); if (KF && KF.res && KF.res.kneeT && KF.res.kneeT.t.length >= 4) { o.session.video = o.session.video || {}; o.session.video.kneeF = KF.res.kneeT; } if (KF && KF.res && KF.res.dip >= 0 && ballNearHands(KF, KF.res.dip)) { const v = o.session.video = o.session.video || {}; v.ballV = 2; if (KF.res.ballT && KF.res.ballT.t.length >= 4) v.ballX = KF.res.ballT; if (KF.res.grip) v.gripF = KF.res.grip; if (KF.res.sweep != null) v.ballSweep = KF.res.sweep; if (KF.res.dip >= 0 && KF.res.relF >= 0) v.ballDipT = Math.round(KF.res.s.tr[KF.res.dip] - KF.res.s.tr[KF.res.relF]);
       const GP = { ust: 'ust', yan: 'yan', on: 'on' }; if (KF.res.grip && KF.res.grip.pre && GP[KF.res.grip.pre.g]) { const ob = o.session.obs = o.session.obs || {}; ob.tutus = ob.tutus || {}; if (!ob.tutus.gPos) ob.tutus.gPos = { v: GP[KF.res.grip.pre.g], src: 'video', fr: 'Top Tutuş' }; } } const F = doneMedia('front'); if (F && F.res && F.res.kv && F.res.valid !== false) { o.posture = o.posture || {}; o.posture.kneeAlign = { R: r1(F.res.kv.R), L: r1(F.res.kv.L) }; } } catch (e) { console.warn('diz', e); }
   /* "destek eli" diye işaretlenen kare → destek elinin ayrılma anı (bırakışa göre ms) */
   try { const mk = (K.marks || []).find(q => /destek/i.test(q.name)); const ri = evI(K.res, 'rel'); if (mk && ri >= 0) { o.session.video = o.session.video || {}; o.session.video.guideOff = { dt: Math.round(K.res.s.tr[mk.i] - K.res.s.tr[ri]), src: 'video' }; } } catch (e) { console.warn(e); } }; }
@@ -19200,7 +19202,7 @@ function duzReport(html) {
   let jTxt = null; try { const ji = landingMetrics(s.ideal, getCtx()); if (s.flight && s.flight.h != null && ji && ji.jumpMax) jTxt = `sıçrama ${Math.round(s.flight.h)} cm (ideal ${Math.round(ji.jumpMax)})`; } catch (e) { }
   /* metin düzeltmeleri */
   const lateKnee = !/Dizler fazla bükük[^A-Za-z]{0,3}Çöküş/.test(B.textContent);
-  const R = [...(jTxt ? [[/sıçrama \d+ cm \(ideal \d+\)/g, jTxt]] : []), [/\bSen: /g, 'Sporcu: '], [/senin çekim açından/g, 'sporcunun çekim açısından'], [/Top–Göz Dikey \(Y, \+yukarı\)/g, 'Top yüksekliği (göze göre)'], [/ · çöküş standarttan [\d.]+° sığ/g, ''], ...(lateKnee ? [[/Çöküş çok derin; yükselişte zaman ve denge kaybı oluyor/g, 'Bacaklar geç açılıyor; itiş topa zamanında yetişmiyor'], [/çöküş çok derin; yükselişte zaman ve denge kaybı oluyor/g, 'bacaklar geç açılıyor; itiş topa zamanında yetişmiyor']] : []), [/Güven: (düşük|orta|yüksek)/g, ''], [/\bSen · /g, 'Sporcu · '], [/Solda senin çekimin;/g, 'Solda sporcunun çekimi;'], [/beyaz: sen,/g, 'beyaz: sporcu,'], [/senin çekildiğin açıdan/g, 'sporcunun çekildiği açıdan'], [/Durarak attığın bu şut/g, 'Durarak atılan bu şut'], [/kuvveti ve dengeyi aynı anda yönetmek zorunda kalıyorsun/g, 'kuvvet ve dengenin aynı anda yönetilmesi gerekiyor'],
+  const R = [[/ ?Tutuş ve top yolu düzelince öne itiş de azalır\./g, ''], ...(jTxt ? [[/sıçrama \d+ cm \(ideal \d+\)/g, jTxt]] : []), [/\bSen: /g, 'Sporcu: '], [/senin çekim açından/g, 'sporcunun çekim açısından'], [/Top–Göz Dikey \(Y, \+yukarı\)/g, 'Top yüksekliği (göze göre)'], [/ · çöküş standarttan [\d.]+° sığ/g, ''], ...(lateKnee ? [[/Çöküş çok derin; yükselişte zaman ve denge kaybı oluyor/g, 'Bacaklar geç açılıyor; itiş topa zamanında yetişmiyor'], [/çöküş çok derin; yükselişte zaman ve denge kaybı oluyor/g, 'bacaklar geç açılıyor; itiş topa zamanında yetişmiyor']] : []), [/Güven: (düşük|orta|yüksek)/g, ''], [/\bSen · /g, 'Sporcu · '], [/Solda senin çekimin;/g, 'Solda sporcunun çekimi;'], [/beyaz: sen,/g, 'beyaz: sporcu,'], [/senin çekildiğin açıdan/g, 'sporcunun çekildiği açıdan'], [/Durarak attığın bu şut/g, 'Durarak atılan bu şut'], [/kuvveti ve dengeyi aynı anda yönetmek zorunda kalıyorsun/g, 'kuvvet ve dengenin aynı anda yönetilmesi gerekiyor'],
     [/Dizler ayak ucunu geçince ağırlık parmak uçlarına biniyor; düşmemek için öne sıçrıyorsun/g, 'Dizler ayak ucunu geçince ağırlık parmak uçlarına biniyor; sporcu dengede kalmak için öne sıçrıyor'], [/Öne sıçrıyorsun/g, 'Öne sıçrama var'], [/Topu en verimli anından önce, güç bitmeden bırakıyorsun/g, 'Top en verimli andan önce, güç bitmeden bırakılıyor'], [/Çöküşte dizlerin ayak ucunu geçiyor/g, 'Çöküşte dizler ayak ucunu geçiyor'],
     [/Yana sapma bu videodan ölçülemedi/g, 'Topun uçuştaki yana sapması bu videodan ölçülemedi'], [/\bisaret\b/g, 'işaret'], [/işaret-orta/g, 'işaret–orta'], [/ \(-?\d+\) — /g, ' — '], [/SkillSet Pro · /g, ''], [/·\s+·/g, '·'], [/(\d{4}-\d{2}-\d{2}) · \1/g, '$1'], [/DEĞIŞIKLIK/g, 'DEĞİŞİKLİK'], [/\bIKI BACAK BIRBIRINE/g, 'İKİ BACAK BİRBİRİNE'],
     [/Hatalı olduğunu düşündüğümüz (herhangi )?bir hareketin nedeni,[^.]*\. Buna kök neden diyeceğiz\./g, DUZ_KOK], [/Hatalı olduğunu düşündüğümüz bir hareketin nedeni, çoğu zaman daha öncesindeki bir durumdan gelir; buna kök neden diyoruz\./g, DUZ_KOK], [/Kök neden: Hatalı görünen/g, 'Hatalı görünen'], [/Sıçrama (\d+) cm az/g, 'Sıçrama idealden $1 cm az']];
@@ -19240,6 +19242,42 @@ addEventListener('click', e => { const b = e.target.closest && e.target.closest(
 /* 8) Hafifletme: rapor kırpımları bir kez çizilir, veri değişmedikçe yeniden kullanılır */
 if (typeof tkCrop === 'function') { const _tc = tkCrop, C = new Map(); tkCrop = function (s, ph, reg, size = 320) { const k = `${s.id}|${ph}|${reg}|${size}`, sig = `${APP.ver}|${(FR.cache[s.id] || []).length}|${JSON.stringify(s.cur).length}|${JSON.stringify(s.ideal).length}`, h = C.get(k);
     if (h && h.sig === sig && h.cur === s.cur && h.ideal === s.ideal && performance.now() - h.at < 120000) return h.v; const v = _tc.apply(this, arguments); if (v) { C.set(k, { sig, v, cur: s.cur, ideal: s.ideal, at: performance.now() }); if (C.size > 60) C.delete(C.keys().next().value); } return v; }; }
+
+
+/* ===== v9.53 Güvenilir olmayan top takibi gizlenir · koç onaylı tutuş kartı · kol-bacak ritmi ===== */
+/* eski kayıtlarda top takibi denetlenmemişti: çizim ve bulguları gösterilmez (veri silinmez) */
+function duzGrip(s) { try { if (!s) return; let ch = false; const ok = s.ballPath && s.ballPath.v >= 2;
+    if (s.ballPath && !ok) { s.ballPathOld = s.ballPath; delete s.ballPath; const t = s.cur && s.cur.obs && s.cur.obs.tutus; if (t && t.gPos && t.gPos.src === 'video') { s.obsOld = { gPos: t.gPos }; delete t.gPos; } ch = true; }
+    if (s.ballPathOld && !ok) for (const f of FR.cache[s.id] || []) if (f.extra === 'grip') f.extra = 'gripOld';
+    if (ch) { APP.ver = (APP.ver || 0) + 1; Store.touch('session', s); persist(); } } catch (e) { console.warn('tutuş denetimi', e); } }
+setInterval(() => { if (!document.hidden && APP.data && !APP._filmBusy) duzGrip(session()); }, 1500);
+{ const _br = buildReport; buildReport = function () { duzGrip(session()); return _br.apply(this, arguments); }; }
+
+/* tutuş kartı: elin yeri ile topun yeri ayrı yazılır; alttan tutuş, aktarım kesilmiyorsa hata değildir */
+if (typeof gripCardHTML === 'function') { const _gc = gripCardHTML; gripCardHTML = function (s, level) { const bp = s && s.ballPath; if (!bp || !(bp.v >= 2)) return ''; if (!bp.manual) return _gc.apply(this, arguments);
+    const F = (FR.cache[s.id] || []).filter(x => x.img && x.extra === 'grip'); if (!F.length) return ''; const R = getCtx().shootSide !== 'L';
+    const xs = bp.x.filter(v => v != null), x = xs.length ? xs[0] : 0, off = Math.abs(Math.round(x)), away = x < 0 ? (R ? 'solunda' : 'sağında') : (R ? 'sağında' : 'solunda');
+    const g = bp.grip && bp.grip.pre || {}, gp = g.g && GRIP_TXT[g.g], sp = g.s && GRIP_TXT[g.s], pause = (s.vmeas && s.vmeas.pauseMs) || (s.videoInfo && s.videoInfo.pauseMs) || 0;
+    const lv = off >= 6 ? 'warn' : '';
+    return `<div class="rr ${lv}"><div class="rrh"><b>Tutuş ve top yolu</b><span>teknik · önden video · koç onaylı işaretler</span></div><div class="rrg" style="grid-template-columns:repeat(${Math.min(3, F.length)},1fr)">${F.slice(0, 3).map(f => `<figure><img src="${f.src || (f.img && f.img.src) || f.img}"><figcaption class="me">${esc(f.name)}</figcaption></figure>`).join('')}</div>
+      ${sp || gp ? `<p><b>Eller:</b> ${[sp ? `şut eli topun ${sp}` : '', gp ? `destek eli topun ${gp}` : ''].filter(Boolean).join(', ')}.${g.s === 'alt' ? ' Alttan tutuş, kuvvet aktarımı kesilmediği sürece hata sayılmaz.' : ''}</p>` : ''}
+      ${off >= 4 ? `<p><b>Topun yeri:</b> çöküşte top, şut gözü hattının yaklaşık ${off} cm ${away}. Bu tutuştan ayrı bir bulgudur.</p>` : ''}</div>`; }; }
+
+/* ritim: kol bacaktan önce davranıyor (çöküş dibinde topun yolun ne kadarını çıktığı) */
+function duzArm(s, ctx) { try { const P = s.cur.phases, di = P.findIndex(q => /Çöküş/.test(q.name)), ri = P.findIndex(q => q.release); if (di <= 0 || ri <= di) return null;
+    const part = f => { const T = phaseTimes(f), y = i => measure(evalForm(f, T[i], ctx), ctx).ballY, a = y(0), d = y(di), r = y(ri); return r - a > 15 ? clamp((d - a) / (r - a), 0, 1) * 100 : null; };
+    const me = part(s.cur), id = part(s.ideal); if (me == null || id == null || me < 40 || me - id < 30) return null; return { me: Math.round(me), id: Math.round(id), ph: P[di].name, ta: phaseTimes(s.cur)[di] }; } catch (e) { return null; } }
+{ const _kg = knGraph; knGraph = function (s, ctx) { const G = _kg.apply(this, arguments); try { s = s || session(); ctx = ctx || getCtx(); if (!G || G.nodes.some(n => n.k === 'armEarly')) return G; const a = duzArm(s, ctx); if (!a) return G;
+      const n = { k: 'armEarly', ph: a.ph, pi: 1, ta: a.ta, reg: 'ritim', pil: 'kuvvet', km: true, bal: false, imp: 99, sev: 3, id: 'armEarly', txt: 'kol bacaktan önce davranıyor', val: `dizler en altındayken top yolunun %${a.me} kadarını çıkmış (idealde %${a.id})`, r: { k: 'armEarly', label: 'Kol–bacak ritmi', level: 'bad', diff: a.me - a.id, a: a.me, b: a.id, u: '%' } };
+      G.nodes.unshift(n); G.start = n; if (G.tree) G.tree.unshift({ n, kids: [] }); } catch (e) { console.warn('kol-bacak', e); } return G; }; }
+KN_ILKE.armEarly = 'Çöküşten çıkarken kollar bacaklardan erken yükseliyor. Bu durum kalkışın başında kuvvet kaybına yol açabiliyor. Sorun iki ayrı hareket değil, kol ile bacağın ritminin uyuşmaması.';
+
+/* ana bulgularda yer yüzdesi: ağırlığın ayak üstündeki yeri (0 topuk, 100 parmak ucu) yan video tablosundan */
+{ const _br2 = buildReport; buildReport = function () { const fin = h => { try { if (typeof h !== 'string') return h; const d = new DOMParser().parseFromString(h, 'text/html'), heel = Array.from(d.querySelectorAll('.rr')).find(e => /Denge · yan videodan/.test(e.textContent)); if (!heel) return h;
+        const row = Array.from(heel.querySelectorAll('tr')).find(r => /Yükseliş/.test(r.cells[0] && r.cells[0].textContent)); const pc = row && /%(-?\d+)/.exec(row.cells[1].textContent); if (!pc) return h;
+        const w = d.createTreeWalker(d.body, 4); let n, hit = 0; while ((n = w.nextNode())) { const t = n.nodeValue.replace(/ağırlık merkezi ön-arka (\d+) cm, ideal (-?\d+) cm/g, (m, a, b) => { hit++; return `yükselişte ağırlık ayağın %${pc[1]}'${[1, 2, 5, 7, 8].includes(+pc[1] % 10) ? 'inde' : 'ünde'} (0 topuk, 100 parmak ucu), idealden yaklaşık ${Math.abs(a - b)} cm önde`; }); if (t !== n.nodeValue) n.nodeValue = t; }
+        return hit ? '<!DOCTYPE html>' + d.documentElement.outerHTML : h; } catch (e) { return h; } };
+    const h = _br2.apply(this, arguments); return h && typeof h.then === 'function' ? h.then(fin) : fin(h); }; }
 
 
 </script>
