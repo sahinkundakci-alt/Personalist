@@ -2566,8 +2566,8 @@ function renderScene(canvas, cam, opt) { try { TWIN_REAL = opt.lookS ? (opt.look
   const merge = ghWant && !ghShadow && glFigs.length && glFigs.length === solid.length && !opt.xray;
   /* dış hat + iskelet görünümü (3B izleme): sporcu beyaz, ideal yeşil; kas ve gövde gölgesi yok, iskelet uzuvları ayırır */
   /* görünüm: figür başına seçilebilir (köşe simgesi): hat = dış hat + iskelet, dolu = siyah figür, ikiz = dijital ikiz */
-  const lookBase = (typeof twinLook === 'function' ? twinLook(opt) : (APP.settings.figLook || 'hat')), lkS = opt.lookS ? (opt.lookS === 'hat' ? 'hat' : 'dolu') : lookBase, lkG = opt.lookG ? (opt.lookG === 'hat' ? 'hat' : 'dolu') : lookBase;
-  const lineOK = !opt.transparent && !opt.xray && !opt.noOutline && !opt.handMode && glFigs.length && typeof figOutline === 'function';
+  const lookBase = (typeof twinLook === 'function' ? twinLook(opt) : (APP.settings.figLook || 'hat')), lkS = 'hat', lkG = 'hat';
+  const lineOK = (!opt.transparent || opt.lineTr) && !opt.xray && !opt.noOutline && !opt.handMode && glFigs.length && typeof figOutline === 'function';
   const C_S = opt.solidIdeal ? { line: 'rgba(150,245,190,.95)', fill: 'rgba(110,235,160,.08)', bone: 'rgba(60,207,122,1)', dash: false } : { line: 'rgba(255,255,255,.95)', fill: 'rgba(255,255,255,.08)', bone: 'rgba(255,255,255,.95)', dash: false }, C_G = { line: 'rgba(150,245,190,.95)', fill: 'rgba(110,235,160,.06)', bone: 'rgba(60,207,122,1)', dash: true };
   const lineMode = lineOK && lkS === 'hat' && lkG === 'hat'; let okS1 = false, ghOut = false;
   if (lineMode) { const okS = figOutline(g, cam, glFigs, opt, w, h, dpr, C_S); const okG = ghWant ? figOutline(g, cam, ghostFigs, opt, w, h, dpr, C_G) : true;
@@ -4093,7 +4093,6 @@ function openSettings() {
     <div class="sl" style="margin-top:.4rem"><label>Forma rengi</label></div>${segv('uniShirt', 'uniShirt', Object.entries(MK_UNI_NAMES))}
     <div class="sl" style="margin-top:.4rem"><label>Şort rengi</label></div>${segv('uniShorts', 'uniShorts', [['ayni', 'Formayla aynı'], ...Object.entries(MK_UNI_NAMES)])}
     <div class="sl" style="margin-top:.5rem"><label>Odakta geri kalan vücut</label></div>${segv('mkFocus', 'mkFocus', [['koyu', 'Koyu (katı)'], ['cam', 'Cam (saydam)']])}
-    <div class="sl" style="margin-top:.5rem"><label>Figür görünümü (3B)</label></div>${segv('figLook', 'figLook', [['hat', 'Dış hat + iskelet'], ['dolu', 'Dolu figür']])}<div class="sl" style="margin-top:.5rem"><label>Dijital ikiz · görünüm (ikiz seçilmiş sporcularda)</label></div>${segv('twin', 'twin', [['oto', 'Oto · rapor dış hat, video gerçekçi'], ['gercekci', 'Gerçekçi'], ['hat', 'Dış hat']])}<p class="note">${typeof twinNote === 'function' ? twinNote() : ''}</p>
     <div class="sl" style="margin-top:.5rem"><label>Figür tonu</label></div>${segv('figTone', 'figTone', [['koyu', 'Tek koyu ton'], ['renkli', 'Ten ve forma']])}
     <div class="sl" style="margin-top:.5rem"><label>Belgeselde sporcu adı</label></div>${segv('docName', 'docName', [[true, 'Göster'], [false, 'Gizle']])}
     <div class="sl" style="margin-top:.5rem"><label>3B'de ideal</label></div>${segv('idealLook', 'idealLook', [['golge', 'Koyu gölge (saydam)'], ['cam', 'Cam']])}
@@ -6266,7 +6265,7 @@ function contactDragOn(cam, hit, xy) {
   const dv = vnorm(vadd(cam.f, vsub(vsc(cam.r, (xy[0] - cam.cx) / cam.focal), vsc(cam.u, (xy[1] - cam.cy) / cam.focal))));
   const oc = vsub(cam.pos, C); const bq = vdot(oc, dv), cq = vdot(oc, oc) - BALL_R * BALL_R; const disc = bq * bq - cq;
   const pt = disc >= 0 ? vadd(cam.pos, vsc(dv, -bq - Math.sqrt(disc))) : vadd(cam.pos, vsc(dv, -bq));
-  gPh().grip.contacts[hit.X][hit.k] = m3tv(Rb, vnorm(vsub(pt, C))).map(v => Math.round(v * 1e4) / 1e4);
+  gPh().grip.man = true; gPh().grip.contacts[hit.X][hit.k] = m3tv(Rb, vnorm(vsub(pt, C))).map(v => Math.round(v * 1e4) / 1e4);
 }
 function setContactMode(on) {
   const ph = gPh(); if (on) { ph.grip.guide.wrap = true; const ev = gripEval(editForm(), GS.i, getCtx()); ph.grip.contacts = defaultContacts(ev, getCtx()); if (!ph.grip.contacts) { toast('Bu evrede top elde değil.'); return; } }
@@ -6553,7 +6552,7 @@ function wireHandMap() {
       const D = HM.d; if (!D || !pts.has(e.pointerId)) { if (HM.tool !== 'move') hmDraw(); return; }
       const H = GS.hm[pn]; const ph = gPh(), ctx = getCtx(), S = ctx.shootSide; const dx = q[0] - D.last[0], dy = q[1] - D.last[1]; D.last = q;
       if (D.paint) { hmPaintAt(pn, q, HM.tool === 'erase'); hmDraw(); return; }
-      if (D.tip) { const m = H.V.toM(q); const Rb = GS._ev.sk.F['hd' + S]; const w = hmFromMap(H.fr, m[0], m[1]); ph.grip.contacts = ph.grip.contacts || {}; const X = H.X; ph.grip.contacts[X] = ph.grip.contacts[X] || {}; ph.grip.contacts[X][D.tip] = m3tv(Rb, w).map(v => Math.round(v * 1e4) / 1e4); bump(); hmDraw(); return; }
+      if (D.tip) { const m = H.V.toM(q); const Rb = GS._ev.sk.F['hd' + S]; const w = hmFromMap(H.fr, m[0], m[1]); ph.grip.contacts = ph.grip.contacts || {}; const X = H.X; ph.grip.man = true; ph.grip.contacts[X] = ph.grip.contacts[X] || {}; ph.grip.contacts[X][D.tip] = m3tv(Rb, w).map(v => Math.round(v * 1e4) / 1e4); bump(); hmDraw(); return; }
       if (D.palm) { hmMovePalm(pn, dx, dy); bump(); hmDraw(); return; }
       if (D.ball) { const r = H.V.r; let W = ballWorld(GS._ev, ph.grip); const Rf = H.fr.R;
         if (dx) W = m3mul(rotW(m3v(Rf, [0, -1, 0]), -dx / r), W); if (dy) W = m3mul(rotW(m3v(Rf, [1, 0, 0]), -dy / r), W);
@@ -11107,7 +11106,7 @@ function docRealScene(sc, D, s, u) {
       // kamera: hizalanmış kamera; sonunda oyuncunun çevresinde döner (kalça ekseni)
       const C = Object.assign({}, c.cam, { target: c.cam.target.slice() }); if (orb > 0) { const ph = 38 * orb * D2R, pv = pr.evA.sk.J.pelvis, dx = C.target[0] - pv[0], dz = C.target[2] - pv[2]; C.target = [pv[0] + dx * Math.cos(ph) + dz * Math.sin(ph), C.target[1], pv[2] - dx * Math.sin(ph) + dz * Math.cos(ph)]; C.yaw = C.yaw + 38 * orb; }
       const base = Object.assign({ figures: [{ ev: pr.evA, style: 'solid' }], dist: ctx.dist, rimX: ctx.rimX, court: false, detail: 2, paint: true, noGrid: true, noHoop: true }, docSceneOpt(D));
-      const o1 = mk('_oc'); renderScene(o1, new Camera(C), Object.assign({}, base, { transparent: true, backdrop: null }));
+      const o1 = mk('_oc'); renderScene(o1, new Camera(C), Object.assign({}, base, { transparent: true, lineTr: true, backdrop: null }));
       T(); g.globalAlpha = fig * (1 - orb); g.drawImage(o1, 0, 0, it.w, it.h); g.globalAlpha = 1;
       if (orb > 0) { const o2 = mk('_oc2'); renderScene(o2, new Camera(C), base); T(); g.globalAlpha = clamp(orb * 1.5, 0, 1); g.drawImage(o2, 0, 0, it.w, it.h); g.globalAlpha = 1; }
     } }
@@ -11771,6 +11770,7 @@ function outlineLayer(ev, camObj, cssW, cssH, r, ctx, col) { col = col || OUTL; 
   g.lineCap = 'round'; g.strokeStyle = col.bone; const zP = J.pelvis ? cam.proj(J.pelvis)[2] : 0; for (const far of [true, false]) { g.save(); if (far) { g.globalAlpha = 0.4; g.filter = `blur(${0.7 * L}px)`; } g.lineWidth = far ? w * 0.75 : w; g.setLineDash(far ? [] : [w * 3.4, w * 2.4]); g.beginPath(); for (const [a, b] of FR_BONES(S)) { const p = P(J[a]), q = P(J[b]); if (p && q && ((cam.proj(J[a])[2] + cam.proj(J[b])[2]) / 2 > zP + 0.055) === far) { g.moveTo(...p); g.lineTo(...q); } } g.stroke(); g.restore(); } g.setLineDash([]);
   const hc = P(J.head), he = P(J.head && vadd(J.head, [0, ev.sk.d.headH * 0.5, 0])); if (hc && he) { g.setLineDash([w * 3.4, w * 2.4]); g.beginPath(); g.arc(hc[0], hc[1], Math.abs(he[1] - hc[1]), 0, 7); g.stroke(); g.setLineDash([]); }
   g.fillStyle = col.bone; for (const k of ['sh', 'el', 'wr', 'hip', 'kn', 'an']) for (const X of ['R', 'L']) { const q = P(J[k + X]); if (q) { g.beginPath(); g.arc(q[0], q[1], w * 1.2, 0, 7); g.fill(); } }
+  if (col === OUTL) { g.save(); g.scale(r, r); hatExtras(g, cam, ev, true); g.restore(); }
   return o; }
 function glassLayer(ev, cam0, it, r, ctx) { return outlineLayer(ev, new Camera(cam0), it.w, it.h, r, ctx); }
 /* ideal, sporcunun fotoğrafındaki kamerayla: arka planda soluk fotoğraf, önde ideal 3B figür (sporcunun durduğu yerde) */
@@ -12595,18 +12595,19 @@ if (typeof realIssueCards === 'function') { const _ricL = realIssueCards; realIs
 function figOutline(g, cam, figs, opt, w, h, dpr, col) {
   if (!figs.length) return true; if (typeof mkglDraw !== 'function' || typeof MKGL === 'undefined') return false; const C = figOutline.c || (figOutline.c = { m: document.createElement('canvas'), o: document.createElement('canvas'), f: document.createElement('canvas') });
   for (const fig of figs) {
-    const ok = mkglDraw(g, cam, [Object.assign({}, fig, { style: 'solid' })], Object.assign({}, opt, { noComposite: true, ghostGl: false, keepColor: false }), w, h, dpr); if (!ok) return false;
+    const ok = mkglDraw(g, cam, [Object.assign({}, fig, { style: 'solid', ev: Object.assign({}, fig.ev, { ball: null }) })], Object.assign({}, opt, { noComposite: true, ghostGl: false, keepColor: false }), w, h, dpr); if (!ok) return false;
     const src = MKGL.cv, W = src.width, H = src.height; for (const k of ['m', 'o', 'f']) { if (C[k].width !== W) C[k].width = W; if (C[k].height !== H) C[k].height = H; C[k].getContext('2d').clearRect(0, 0, W, H); }
     C.m.getContext('2d').drawImage(src, 0, 0); const og = C.o.getContext('2d'), t = Math.max(1.2, 1.5 * (dpr || 1));
     for (let a = 0; a < 8; a++) og.drawImage(C.m, Math.cos(a * Math.PI / 4) * t, Math.sin(a * Math.PI / 4) * t); og.globalCompositeOperation = 'destination-out'; og.drawImage(C.m, 0, 0); og.globalCompositeOperation = 'source-in'; og.fillStyle = col.line; og.fillRect(0, 0, W, H); og.globalCompositeOperation = 'source-over';
     const fg = C.f.getContext('2d'); fg.drawImage(C.m, 0, 0); fg.globalCompositeOperation = 'source-in'; fg.fillStyle = col.fill; fg.fillRect(0, 0, W, H); fg.globalCompositeOperation = 'source-over';
     g.drawImage(C.f, 0, 0, w, h); g.drawImage(C.o, 0, 0, w, h);
+    const isI = !!(fig.ev._ideal || col.dash), cl = isI ? 'rgba(60,207,122,1)' : col.bone;
     /* iskelet */ const sk = fig.ev.sk, J = sk.J, S = (getCtx().shootSide) || 'R', lw = 1.6; g.save(); g.lineCap = 'round';
     const zP = J.pelvis ? cam.proj(J.pelvis)[2] : 0, isFar = (a, b) => (cam.proj(J[a])[2] + cam.proj(J[b])[2]) / 2 > zP + 0.055; const pass = (c, wd, dash, far) => { g.strokeStyle = c; g.lineWidth = wd; g.setLineDash(dash ? [wd * 3.2, wd * 2.4] : []); g.beginPath(); for (const [a, b] of FR_BONES(S)) if (J[a] && J[b] && isFar(a, b) === !!far) line3(g, cam, J[a], J[b]); g.stroke(); g.setLineDash([]); };
-    g.save(); g.globalAlpha = 0.42; g.filter = 'blur(0.9px)'; pass(col.bone, lw * 0.8, false, true); g.restore(); if (!col.dash) pass('rgba(0,0,0,.5)', lw * 2.4, false); pass(col.bone, lw, col.dash);
+    g.save(); g.globalAlpha = 0.42; g.filter = 'blur(0.9px)'; pass(col.bone, lw * 0.8, false, true); g.restore(); if (!col.dash) pass('rgba(0,0,0,.5)', lw * 2.4, false); pass(cl, lw, col.dash);
     headMarks(g, p => cam.proj(p), J, sk, { ideal: !!col.dash, lw: Math.max(1.1, lw * 0.6) });
-    g.fillStyle = col.bone; for (const k of ['sh', 'el', 'wr', 'hip', 'kn', 'an']) for (const X of ['R', 'L']) { const q = cam.proj(J[k + X]); if (q[2] > 0.1) { g.beginPath(); g.arc(q[0], q[1], lw * 1.5, 0, 7); g.fill(); } }
-    g.restore(); }
+    g.fillStyle = cl; for (const k of ['sh', 'el', 'wr', 'hip', 'kn', 'an']) for (const X of ['R', 'L']) { const q = cam.proj(J[k + X]); if (q[2] > 0.1) { g.beginPath(); g.arc(q[0], q[1], lw * 1.5, 0, 7); g.fill(); } }
+    g.restore(); hatExtras(g, cam, fig.ev, isI); }
   return true; }
 
 /* ===== Bırakış: bilek ve parmaklar (önden yakın çekim) ===== */
@@ -13278,7 +13279,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.55';
+const APP_VER = '9.56';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -13651,7 +13652,7 @@ if (typeof renderScene === 'function') { const _rsL = renderScene; renderScene =
   return _rsL(cv, cam, opt); }; }
 /* ---- simgeler ---- */
 function lookBtn(w, short) { const v = lookOf(w); return `<button class="lookic" data-look="${w}" title="${w === 'ideal' ? 'İdeal' : 'Mevcut'}: ${LOOK_T[v]} · dokun: değiştir · uzun bas: ikisi birden"><span>${short}</span>${LOOK_IC[v]}</button>`; }
-function lookIcons() {
+function lookIcons() { return;
   const v = APP.view, put = (host, html) => { if (!host) return; let d = host.querySelector(':scope > .lookbar'); if (!d) { d = document.createElement('div'); d.className = 'lookbar'; host.appendChild(d); } d.innerHTML = html; };
   const L = v.layout, focus = !!v.focus, mainI = focus && v.edit === 'ideal';
   if (L === 'side' && !focus) { put($('#vpA'), lookBtn('cur', 'M')); put($('#vpB'), lookBtn('ideal', 'İ')); }
@@ -14579,7 +14580,7 @@ function stepCtl(k) {
   const b = [];
   if (s.media !== 'image') b.push(`<button class="btn sm pri" data-pick="${k}" data-kind="video">🎥 ${L('Video seç', 'Pick video')}</button>`);
   if (s.media === 'both') b.push(`<button class="btn sm" data-pick="${k}" data-kind="image">📷 ${L('Foto seç', 'Pick photo')}</button>`);
-  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) b.push(`<button class="btn sm" data-live="${k}">🔴 ${L('Canlı çekim', 'Live capture')}</button>`); if (navigator.mediaDevices && STEPS[k] && STEPS[k].role === 'front') b.push(`<button class="btn sm" data-r360="body">🔄 ${L('360 ikiz çekimi', '360 twin capture')}</button>`);
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) b.push(`<button class="btn sm" data-live="${k}">🔴 ${L('Canlı çekim', 'Live capture')}</button>`);
   let st = '';
   if (m) {
     if (m.status === 'err') st = `<p class="note bad">${esc(m.errMsg || '')}</p>`;
@@ -18363,72 +18364,7 @@ function kfAttach(s, iS, iF, ctx, D) { KF.D = D; const ov = document.getElementB
   window.addEventListener('resize', draw); }
 if (typeof dualUI === 'function') { const _duK = dualUI; dualUI = function (s, iS, iF, ctx, D) { const r = _duK.apply(this, arguments); try { kfAttach(s, iS, iF, ctx, D); } catch (e) { console.warn('canlı figür', e); } return r; }; }
 
-/* ===== v9.46 360° ikiz videosu · yan yana düzen · fotoğrafta ideal yanda =====
-   · Beden turu: sporcunun etrafında yavaşça dönen video (2 m, göğüs hizası). Yüz turu (isteğe bağlı): kulaktan kulağa yarım tur.
-   · Program videoyu kareye ayırır; her karede iskeleti bulur. Hafif el oynaması sporcunun kendisiyle düzeltilir:
-     ölçek baştan ayağa boydan, yükseklik ayak çizgisinden, kare seçimi zamandan değil omuz–kalça hattından hesaplanan açıdan.
-     Her 15°'lik dilimde komşu kareler arasından en net olan seçilir (görüntü karıştırılmaz). Eksik açılar söylenir.
-   · Seçilen karelerle fotoğraflı ikiz hazırlanır; standart figürle yan yana önizleme çıkar, koç seçer.
-   · Yüz görünen ikiz, paylaşım izni yoksa rapor ve belgeselde kullanılmaz (standart figüre döner). */
-const I3 = { busy: false };
-async function i3Frames(file, fps, maxW, onProg) { const url = URL.createObjectURL(file); const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
-  await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('video')); setTimeout(() => rej(new Error('zaman aşımı')), 15000); }); if (!v.videoWidth) throw new Error('codec');
-  const dur = v.duration, n = Math.min(400, Math.max(8, Math.floor(dur * fps))), k = Math.min(1, maxW / Math.max(v.videoWidth, v.videoHeight)), out = [];
-  for (let i = 0; i < n; i++) { const t = Math.min(dur - 0.02, i / fps); await new Promise(r => { let done = false; const f = () => { if (done) return; done = true; r(); }; v.onseeked = f; v.currentTime = t; setTimeout(f, 1500); });
-    const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); out.push({ t, cv: c }); if (onProg) onProg(i + 1, n); }
-  URL.revokeObjectURL(url); return out; }
-const I3K = { nose: 0, eyeL: 2, eyeR: 5, earL: 7, earR: 8, shL: 11, shR: 12, elL: 13, elR: 14, wrL: 15, wrR: 16, hipL: 23, hipR: 24, knL: 25, knR: 26, anL: 27, anR: 28, heelL: 29, heelR: 30, toeL: 31, toeR: 32 };
-function i3Sharp(cv, b) { try { const w = 96, h = 96, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(cv, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data; const L = new Float32Array(w * h); for (let i = 0; i < w * h; i++) L[i] = 0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2];
-    let s = 0, s2 = 0, n = 0; for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x, l = 4 * L[i] - L[i - 1] - L[i + 1] - L[i - w] - L[i + w]; s += l; s2 += l * l; n++; } return s2 / n - (s / n) ** 2; } catch (e) { return 0; } }
-async function i3Detect(frames, onProg) { const X = window.SSX; if (!X || !X.mpGet) throw new Error('iskelet modeli yok'); const pl = await X.mpGet('IMAGE'); const out = [];
-  for (let i = 0; i < frames.length; i++) { const F = frames[i]; let r = null; try { r = pl.detect(F.cv); } catch (e) { } const lm = r && r.landmarks && r.landmarks[0]; if (onProg) onProg(i + 1, frames.length); if (!lm) continue; const W = F.cv.width, H = F.cv.height;
-    const P = {}, V = {}; for (const k in I3K) { const q = lm[I3K[k]]; P[k] = [q.x, q.y]; V[k] = q.visibility == null ? 1 : q.visibility; } out.push(Object.assign(F, { P, V, W, H })); } return out; }
-/* beden turu: açı (0 = sporcu kameraya bakıyor; 270 = sağ yan görünür) */
-function i3Angles(D, S) { const cs = D.map(f => { const P = f.P, sh = (P.shL[0] - P.shR[0]) * f.W, tor = Math.hypot(((P.shL[0] + P.shR[0]) - (P.hipL[0] + P.hipR[0])) / 2 * f.W, ((P.shL[1] + P.shR[1]) - (P.hipL[1] + P.hipR[1])) / 2 * f.H) || 1; return sh / tor; });
-  const rmax = cs.map(Math.abs).sort((a, b) => a - b)[Math.floor(cs.length * 0.9)] || 1; const face = D.map(f => Math.min(f.V.nose, Math.max(f.V.eyeL, f.V.eyeR)));
-  const c = cs.map(v => clamp(v / rmax, -1, 1)); const nz = D.map(f => { const P = f.P, mx = (P.shL[0] + P.shR[0]) / 2; return (P.nose[0] - mx) * f.W; });
-  let iF = -1, iB = -1; c.forEach((v, i) => { if (face[i] > 0.6 && (iF < 0 || v > c[iF])) iF = i; if (iB < 0 || v < c[iB]) iB = i; }); if (iF < 0 || iB < 0) return null;
-  /* dönüş yönü: öndeyken sonraki karelerde hangi yan görünüyor */
-  let dir = 0; for (let i = iF + 1; i < Math.min(D.length, iF + 12); i++) dir += Math.sign(nz[i]) * (1 - Math.abs(c[i])); if (!dir) dir = 1; const sgn = dir > 0 ? -1 : 1;   // burun sağa → sağ yan görünür → açı 270 yönü
-  const tF = D[iF].t, tB = D[iB].t, half = Math.abs(tB - tF) || 1, Trev = half * 2;
-  return D.map((f, i) => { let u = (f.t - tF) / Trev; u = u - Math.floor(u); return ((sgn * u * 360) % 360 + 360) % 360; }); }
-function i3Pick(D, ang, step, kind) { const bins = {}; const nB = Math.round(360 / step);
-  D.forEach((f, i) => { const a = ang[i]; if (a == null) return; const b = Math.round(a / step) % nB, off = Math.abs(((a - b * step + 540) % 360) - 180); if (off > step * 0.5) return; const xs = Object.values(f.P).map(q => q[0] * f.W), ys = Object.values(f.P).map(q => q[1] * f.H); const box = { x0: Math.max(0, Math.min(...xs) - 20), y0: Math.max(0, Math.min(...ys) - 40), x1: Math.min(f.W, Math.max(...xs) + 20), y1: Math.min(f.H, Math.max(...ys) + 20) };
-    if (box.x1 - box.x0 < 20 || box.y1 - box.y0 < 40) return; const inFrame = Math.min(...xs) > 2 && Math.max(...xs) < f.W - 2 && Math.min(...ys) > 2 && Math.max(...ys) < f.H - 2; if (kind === 'body' && !inFrame) return; const sh = i3Sharp(f.cv, box) * (1 - off / step); (bins[b] = bins[b] || []).push({ f, a, sh, box }); });
-  const pick = [], miss = []; for (let b = 0; b < nB; b++) { const L = bins[b]; if (!L || !L.length) { miss.push(b * step); continue; } L.sort((x, y) => y.sh - x.sh); pick.push(L[0]); } return { pick, miss }; }
-/* sabitleme: sporcu çevresinden kırp, boyu sabit yüksekliğe ölçekle (uzaklık ve yükseklik oynaması gider); noktalar kırpmaya göre */
-function i3Norm(it, kind, Hout) { const f = it.f, P = f.P; const keys = kind === 'head' ? ['nose', 'eyeL', 'eyeR', 'earL', 'earR', 'shL', 'shR'] : Object.keys(P);
-  const ys = keys.map(k => P[k][1] * f.H), xs = keys.map(k => P[k][0] * f.W); let y0 = Math.min(...ys), y1 = Math.max(...ys); const hgt = y1 - y0; y0 -= hgt * (kind === 'head' ? 0.9 : 0.12); y1 += hgt * (kind === 'head' ? 0.5 : 0.06); const cx = (Math.min(...xs) + Math.max(...xs)) / 2, hh = y1 - y0, ww = hh * 0.62;
-  const x0 = cx - ww / 2, c = document.createElement('canvas'), k = Hout / hh; c.width = Math.round(ww * k); c.height = Hout; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.drawImage(f.cv, x0, y0, ww, hh, 0, 0, c.width, c.height);
-  const pts = {}; for (const k2 of keys) { if (f.V[k2] < 0.3) continue; pts[k2] = [(P[k2][0] * f.W - x0) / ww, (P[k2][1] * f.H - y0) / hh]; } return { src: c.toDataURL('image/jpeg', 0.85), pts, w: c.width, h: c.height, ang: Math.round(it.a), kind }; }
-/* renkler: ten (ön kol), şort (uyluk üstü), ayakkabı, saç, üst (göğüs) */
-function i3Colors(f) { const g = f.cv.getContext('2d', { willReadFrequently: true }), P = f.P; const at = (p, r = 4) => { try { const x = Math.round(p[0] * f.W), y = Math.round(p[1] * f.H); const d = g.getImageData(Math.max(0, x - r), Math.max(0, y - r), r * 2, r * 2).data; const L = []; for (let i = 0; i < d.length; i += 4) L.push([d[i], d[i + 1], d[i + 2]]); L.sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2])); return L[L.length >> 1]; } catch (e) { return null; } };
-  const mix = (a, b, w) => [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w]; return { skin: at(mix(P.elR, P.wrR, 0.5)), shirt: at(mix(mix(P.shL, P.shR, 0.5), mix(P.hipL, P.hipR, 0.5), 0.35)), shorts: at(mix(P.hipR, P.knR, 0.25)), shoe: at(mix(P.heelR, P.toeR, 0.5)), hair: at([P.nose[0], P.nose[1] - Math.abs(P.earL[0] - P.earR[0]) * f.W / f.H * 0.9]) }; }
-async function i3Run(bodyFile, faceFile) { if (I3.busy) return; I3.busy = true; const p = player(), S = getCtx().shootSide; const info = t => { const el = document.getElementById('i3Info'); if (el) el.innerHTML = t; };
-  try { info('Beden turu kareye ayrılıyor…'); const fr = await i3Frames(bodyFile, 6, 900, (i, n) => info(`Beden turu kareye ayrılıyor… ${i}/${n}`)); info('İskelet bulunuyor…'); const D = await i3Detect(fr, (i, n) => info(`İskelet bulunuyor… ${i}/${n}`));
-    if (D.length < 12) throw new Error('Yeterli karede sporcu bulunamadı.'); const ang = i3Angles(D, S); if (!ang) throw new Error('Sporcunun önü ve arkası bulunamadı (yüz görünen bir an gerekli).');
-    /* oynama kontrolü: boy (baş–ayak) turun içinde ne kadar değişiyor */ const hs = D.map(f => (Math.max(f.P.anL[1], f.P.anR[1]) - f.P.nose[1]) * f.H).sort((a, b) => a - b); const vr = hs.length ? (hs[Math.floor(hs.length * 0.9)] - hs[Math.floor(hs.length * 0.1)]) / hs[hs.length >> 1] : 0;
-    const B = i3Pick(D, ang, 15, 'body'); const views360 = B.pick.map(it => i3Norm(it, 'body', 900));
-    let headN = 0; if (faceFile) { info('Yüz turu işleniyor…'); const ff = await i3Frames(faceFile, 8, 900); const FD = await i3Detect(ff); if (FD.length >= 4) { const t0 = FD[0].t, t1 = FD[FD.length - 1].t || 1, s0 = Math.sign(FD[0].P.nose[0] - (FD[0].P.earL[0] + FD[0].P.earR[0]) / 2) || 1; const fa = FD.map(f => { const u = (f.t - t0) / ((t1 - t0) || 1); const a = -90 + 180 * u; return ((s0 > 0 ? a : -a) + 360) % 360; }); const H2 = i3Pick(FD, fa, 20, 'head'); for (const it of H2.pick) { views360.push(i3Norm(it, 'head', 700)); headN++; } } }
-    const iFront = D.reduce((bi, f, i) => (ang[i] < 8 || ang[i] > 352) && i3Sharp(f.cv, { x0: 0, y0: 0, x1: f.W, y1: f.H }) > (bi < 0 ? -1 : i3Sharp(D[bi].cv, { x0: 0, y0: 0, x1: D[bi].W, y1: D[bi].H })) ? i : bi, -1);
-    const col = i3Colors(D[iFront >= 0 ? iFront : 0]); const miss = B.miss; const missTxt = miss.length ? `Eksik açılar: ${miss.map(a => a + '°').join(', ')} — o bölümü yavaşça tekrar çekmen iyi olur.` : 'Bütün açılar tamam.';
-    info(`${views360.length - headN} beden${headN ? ` + ${headN} yüz` : ''} karesi seçildi. ${missTxt}${vr > 0.15 ? ' ⚠ Uzaklık turun içinde %' + Math.round(vr * 100) + ' değişti (sınır %15): sonuç bozulabilir, mümkünse tekrar çek.' : ''} İkiz hazırlanıyor…`);
-    p.twin360 = { date: new Date().toISOString().slice(0, 10), n: views360.length, head: headN, miss, drift: Math.round(vr * 100) };
-    twinSet(p, Object.assign({ from: '360' }, col, { views360 }));
-    toast('360° ikiz hazırlanıyor; önizleme açılınca seç.', 5000); } catch (e) { console.warn('360 ikiz', e); info('⚠ ' + (e.message === 'codec' ? 'Video açılamadı (HEVC olabilir): telefonda "En uyumlu" biçimde çek ya da dönüştür.' : e.message)); }
-  I3.busy = false; }
-function i3Open() { const p = player(); openModal('🔄 360° ikiz videosu · ' + (p.name || ''), `<p class="note"><b>Beden turu (zorunlu):</b> sporcu kıpırdamadan, kollar gövdeden biraz açık durur. Telefon dik, göğüs hizasında, 2 m uzakta; sporcunun etrafında yavaşça bir tam tur (20–30 sn), baştan ayağa kadrajda. Tek başınaysan telefon sehpada sabit, sporcu kendi etrafında yavaşça döner. Elin hafif oynaması sorun değil: program boyu ve ayak çizgisini sabitleyerek düzeltir.</p>
-  <p class="note"><b>Yüz turu (isteğe bağlı):</b> telefon yüz hizasında, 50–60 cm; bir kulaktan öbür kulağa, önden yarım tur (10–15 sn).</p><p class="note">Yüz görünen ikiz, oturumda "paylaşım izni alındı" işaretli değilse rapor ve belgeselde kullanılmaz.</p>
-  <div class="grid2"><label class="fld"><span>Beden turu videosu</span><input type="file" accept="video/*" id="i3Body"></label><label class="fld"><span>Yüz turu videosu (isteğe bağlı)</span><input type="file" accept="video/*" id="i3Face"></label></div><p class="note" id="i3Info"></p>`, `<button class="btn" data-i3="x">Kapat</button><button class="btn pri" data-i3="go">İşle</button>`); }
-document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-i3]'); if (!b) return; e.stopPropagation(); e.preventDefault(); if (b.dataset.i3 === 'x') return closeModal(); if (b.dataset.i3 === 'open') return i3Open();
-  const f1 = document.getElementById('i3Body').files[0], f2 = document.getElementById('i3Face').files[0]; if (!f1) { toast('Önce beden turu videosunu seç.'); return; } i3Run(f1, f2); }, true);
-/* paylaşım izni: yüz görünen ikiz rapor ve belgeselde yalnız izin varsa */
-let I3_SHARE = false; { const _two = twinOf; twinOf = function (pp) { const t = _two.apply(this, arguments); if (!t || !I3_SHARE) return t; const s = session(); return s && s.consent ? t : null; }; }
-const i3Wrap = f => function () { const was = I3_SHARE; I3_SHARE = true; try { const r = f.apply(this, arguments); if (r && typeof r.then === 'function') return r.finally(() => { I3_SHARE = was; }); I3_SHARE = was; return r; } catch (e) { I3_SHARE = was; throw e; } };
-if (typeof buildReport === 'function') buildReport = i3Wrap(buildReport); if (typeof ozDocFrame === 'function') ozDocFrame = i3Wrap(ozDocFrame); if (typeof presentHTML === 'function') presentHTML = i3Wrap(presentHTML); if (typeof buildOzetReport === 'function') buildOzetReport = i3Wrap(buildOzetReport);
-/* beden kartı ve figür kurulumuna 360° düğmesi */
-if (typeof kfBodyCard === 'function') { const _kbc = kfBodyCard; kfBodyCard = function (p) { const h = _kbc.apply(this, arguments); const t = p.twin360; return h.replace('<button class="btn sm" data-kf="lock">', `<button class="btn sm" data-i3="open">🔄 360° ikiz videosu${t ? ' · ' + t.date : ''}</button><button class="btn sm" data-kf="lock">`); }; }
-/* yan yana varsayılan (bir kez): 3B ekranda sporcu ve ideal yan yana */
+/* ===== v9.46 yan yana düzen · fotoğrafta ideal yanda (360 ikiz v9.56'da kaldırıldı) ===== */
 setTimeout(() => { try { if (!APP.settings.sbsV) { APP.settings.sbsV = 1; APP.view.layout = 'side'; if (APP.view.ref) setRef(false); applyLayout(); persist(); } } catch (e) { } }, 1200);
 /* rapor: video kareleri yanında aynı açıdan ideal (üst üste iskelet yok) */
 { const _frR = frReportHTML; frReportHTML = function (s, n) { try { const items = (FR.cache[s.id] || []).filter(x => x.inReport !== false && x.img && !x.extra); if (!items.length) return _frR.apply(this, arguments);
@@ -19343,6 +19279,43 @@ const KP_OLD = new Set(); let KP_BOOT = false;
 function kpStamp() { try { for (const p of APP.data.players) for (const s of p.sessions) { if (!KP_BOOT) KP_OLD.add(s.id); else if (!KP_OLD.has(s.id) && !s.at) { s.at = Date.now(); KP_OLD.add(s.id); try { Store.touch('session', s); persist(); } catch (e) { } fillHeader(); } } KP_BOOT = true; } catch (e) { } }
 setTimeout(() => { kpStamp(); setInterval(kpStamp, 1500); }, 3000);
 { const _fh = fillHeader; fillHeader = function () { const r = _fh.apply(this, arguments); try { const p = player(), sel = document.getElementById('selSession'), seen = {}; for (const o of sel.options) { const s = p.sessions.find(x => x.id === o.value); if (!s) continue; const d = String(s.date || '').split('-'), day = d.length === 3 ? `${+d[2]}.${d[1]}` : s.date || ''; const h = s.at ? new Date(s.at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : ''; let t = [day + (h ? ' ' + h : ''), ((DISTANCES[s.dist] || {}).label || '').replace(/\s*\(.*$/, ''), String(s.label || '').replace(/\s*·?\s*\d{4}-\d{2}-\d{2}/, '')].filter(Boolean).join(' · '); seen[t] = (seen[t] || 0) + 1; if (seen[t] > 1) t += ` (${seen[t]})`; o.textContent = t; } } catch (e) { } return r; }; }
+
+/* ===== v9.56 Gri figür kalktı: her ekranda dış hat + iskelet · top, parmaklar, temas, taban · 360 ikiz kaldırıldı ===== */
+twinOf = function () { return null; };
+/* koç parmak noktasını elle oturttu mu? oturtmadıysa sporcunun parmakları tahmindir (kesik çizilir) */
+function hatHandReal() { try { return !!session().cur.phases.some(p => p.grip && p.grip.man); } catch (e) { return false; } }
+/* top + parmaklar + taban. ideal: yeşil; sporcu: top turuncu, el beyaz. */
+function hatExtras(g, cam, ev, ideal) {
+  const J = ev.sk.J, H = ev.sk.d.H, bc = ev.ball, ln = ideal ? 'rgba(60,207,122,1)' : 'rgba(255,255,255,.97)', real = ideal || hatHandReal();
+  const P = v => { if (!v) return null; const q = cam.proj(v); return q[2] > 0.1 ? q : null; };
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  let B = null, br = 0, u = 1;
+  if (bc) { B = P(bc); const e = P(vadd(bc, vsc(cam.r, BALL_R))); if (B && e) br = Math.hypot(e[0] - B[0], e[1] - B[1]); }
+  if (br > 1) { const col = ideal ? '60,207,122' : '255,140,40';
+    g.beginPath(); g.arc(B[0], B[1], br, 0, 7); g.fillStyle = `rgba(${col},.16)`; g.fill(); g.lineWidth = 3.6; g.strokeStyle = 'rgba(0,0,0,.5)'; g.stroke(); g.lineWidth = 2; g.strokeStyle = `rgb(${col})`; g.stroke();
+    /* dikişler: topla birlikte döner; yalnız öndeki yarı çizilir */
+    const R = mkBallRot(ev, { ev }), inv = v => [R[0] * v[0] + R[1] * v[1] + R[2] * v[2], R[3] * v[0] + R[4] * v[1] + R[5] * v[2], R[6] * v[0] + R[7] * v[1] + R[8] * v[2]];
+    g.lineWidth = 1.2; g.strokeStyle = `rgba(${col},.85)`;
+    for (let k = 0; k < 3; k++) { g.beginPath(); let on = false; for (let i = 0; i <= 48; i++) { const a = i / 48 * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a);
+        const d = inv(k === 0 ? [c, s, 0] : k === 1 ? [0, c, s] : [c * 0.62, s, c * 0.78]); const p = vadd(bc, vsc(d, BALL_R)), q = P(p), front = vdot(d, vsub(cam.pos, p)) > 0;
+        if (q && front) { if (on) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); on = true; } else on = false; } g.stroke(); } }
+  if (br > 1) u = clamp(br / 45, 0.6, 1.2);   // el küçük görünürken noktalar da küçülür
+  const hidden = v => { if (!br) return false; const q = P(v); return !!q && q[2] > B[2] && Math.hypot(q[0] - B[0], q[1] - B[1]) < br; };
+  for (const X of ['R', 'L']) { const F = J['fingers' + X], w = J['wr' + X]; if (!F || !w) continue;
+    for (const fg of F) { const pts = [w, ...fg]; for (let i = 0; i < pts.length - 1; i++) { const a = P(pts[i]), b = P(pts[i + 1]); if (!a || !b) continue;
+          g.globalAlpha = hidden(pts[i + 1]) ? 0.45 : 1; g.setLineDash(real ? [] : [3.5, 3]);
+          g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineWidth = 3 * u; g.strokeStyle = 'rgba(0,0,0,.45)'; g.stroke(); g.lineWidth = 1.4 * u; g.strokeStyle = ln; g.stroke(); }
+      const tip = fg[3], t = P(tip); if (!t) continue; const touch = bc && vdist(tip, bc) < BALL_R + 0.014;
+      g.setLineDash([]); g.globalAlpha = hidden(tip) ? 0.5 : 1; g.beginPath(); g.arc(t[0], t[1], 2.8 * u, 0, 7); g.fillStyle = touch ? ln : 'rgba(12,16,22,.9)'; g.fill(); g.lineWidth = 1.3 * u; g.strokeStyle = ln; g.stroke(); } }
+  g.globalAlpha = 1; g.setLineDash([]);
+  /* taban: topuk–tarak–parmak ucu; yere değen nokta dolu, kalkık olan boş ve yere kesik çizgiyle bağlı */
+  for (const X of ['R', 'L']) { const h = J['heel' + X], b = J['ballF' + X], t = J['toe' + X]; if (!h || !b || !t) continue; const q = [P(h), P(b), P(t)]; if (q.some(x => !x)) continue;
+    g.beginPath(); g.moveTo(q[0][0], q[0][1]); g.lineTo(q[1][0], q[1][1]); g.lineTo(q[2][0], q[2][1]); g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.45)'; g.stroke(); g.lineWidth = 3.4; g.strokeStyle = ln; g.stroke();
+    [h, t].forEach((v, i) => { const s = q[i ? 2 : 0], down = v[1] < 0.02;
+      if (!down) { const f = P([v[0], 0, v[2]]); if (f) { g.setLineDash([3, 3]); g.beginPath(); g.moveTo(s[0], s[1]); g.lineTo(f[0], f[1]); g.lineWidth = 1.2; g.strokeStyle = ln; g.stroke(); g.setLineDash([]); } }
+      g.beginPath(); g.arc(s[0], s[1], 3.8, 0, 7); g.fillStyle = down ? '#ffb347' : 'rgba(12,16,22,.9)'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = down ? '#000' : ln; g.stroke(); }); }
+  g.restore();
+}
 
 
 </script>
