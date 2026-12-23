@@ -7305,9 +7305,10 @@ function syncCardHTML(s, ctx) {
    ${chainSVG(sA, sB, 640, 250, true)}
    <table class="dv"><tr><th>Ölçüm</th><th>Mevcut</th><th>İdeal</th></tr>
     ${row('Bırakış penceresi', `${A.zoneLab} (${sgn(A.off, 0)} ms)`, `${B.zoneLab} (${sgn(B.off, 0)} ms)`, A.zone === 'green' ? 'ok' : A.zone === 'yellow' ? 'warn' : 'bad')}
-    ${row('Top dizden önce kalkıyor', A.ballEarly > 40 ? fmt(A.ballEarly, 0) + ' ms' : 'hayır', B.ballEarly > 40 ? fmt(B.ballEarly, 0) + ' ms' : 'hayır', A.ballEarly > 90 ? 'bad' : A.ballEarly > 40 ? 'warn' : 'ok')}
+    ${armRows(s, ctx, row)}
+    ${A.ballEarly == null ? '' : row('Top dizden önce kalkıyor', A.ballEarly > 40 ? fmt(A.ballEarly, 0) + ' ms' : 'hayır', B.ballEarly == null ? 'ölçülemedi' : B.ballEarly > 40 ? fmt(B.ballEarly, 0) + ' ms' : 'hayır', A.ballEarly > 90 ? 'bad' : A.ballEarly > 40 ? 'warn' : 'ok')}
     ${row('Zincir sırası', A.order.length ? A.order.map(o => `${o[1].l}<${o[0].l}`).join(', ') : 'doğru', B.order.length ? 'bozuk' : 'doğru', A.order.length > 1 ? 'bad' : A.order.length ? 'warn' : 'ok')}
-    ${row('Kol dizden önce başlıyor', A.armFirst ? 'evet' : 'hayır', B.armFirst ? 'evet' : 'hayır', A.armFirst ? 'bad' : 'ok')}
+    ${row('Dirsek dizden önce açılıyor', A.armFirst ? 'evet' : 'hayır', B.armFirst ? 'evet' : 'hayır', A.armFirst ? 'bad' : 'ok')}
     ${row('Bacak–kol kopukluğu', fmt(A.gap, 0) + ' ms', fmt(B.gap, 0) + ' ms', A.gap > 150 ? 'bad' : A.gap > 80 ? 'warn' : 'ok')}
     ${row('Bırakışta diz açılması', '%' + fmt(A.kneeAtRel, 0), '%' + fmt(B.kneeAtRel, 0), A.kneeAtRel < 70 ? 'warn' : 'ok')}
     ${row('Çöküş derinliği (diz)', fmt(A.knDip, 0) + '°', fmt(B.knDip, 0) + '°', Math.abs(A.knDip - B.knDip) > 15 ? 'bad' : Math.abs(A.knDip - B.knDip) > 8 ? 'warn' : 'ok')}</table>
@@ -13280,7 +13281,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.60';
+const APP_VER = '9.61';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -19496,6 +19497,32 @@ kpTick = function () { try { const s = APP.data && session(); if (!s) return; co
   for (const [id, k] of [['pnGz', 'goz'], ['pnVt', 'vucut']]) document.querySelectorAll('#' + id + ' button').forEach(b => b.onclick = () => { x[k] = b.dataset.v; document.querySelectorAll('#' + id + ' button').forEach(z => z.classList.toggle('on', z === b)); });
   const ok = document.getElementById('pplOk'), was = ok.onclick; ok.onclick = function () { APP._pnExtra = x; try { return was.apply(this, arguments); } finally { APP._pnExtra = null; } }; }; }
 { const _pc = pplCreate; pplCreate = function (f) { const p = _pc(f), x = APP._pnExtra; if (x) { if (x.goz !== 'auto') p.profile.basinGoz = x.goz; p.profile.vucut = x.vucut; try { Store.touch('player', p); persist(); bump(); fillHeader(); } catch (e) { } } return p; }; }
+
+/* ===== v9.61 kollar bacaklardan önce: çöküşte ve yükselişte (evre figüründen, tahmini) ===== */
+function armPh(s, ctx) { try { s = s || session(); ctx = ctx || getCtx(); const P = s.cur.phases, find = (F, re) => F.phases.findIndex(q => re.test(q.name));
+    const one = F => { const di = find(F, /Çöküş/), yi = find(F, /Yüksel/), ri = F.phases.findIndex(q => q.release); if (di <= 0 || ri <= di) return null;
+      const T = phaseTimes(F), y = i => measure(evalForm(F, T[i], ctx), ctx).ballY, kn = q => ((q.pose.knR || 0) + (q.pose.knL || 0)) / 2;
+      const a = y(0), path = y(ri) - a; if (!(path > 15)) return null; const top = i => Math.round(clamp((y(i) - a) / path, 0, 1) * 100);
+      const min = Math.min(...F.phases.slice(di).map(kn)), bend = kn(F.phases[di]) - min;
+      return { di, yi, ri, T, dip: top(di), rise: yi > di && bend > 10 ? top(yi) : null, leg: yi > di && bend > 10 ? Math.round(clamp((kn(F.phases[di]) - kn(F.phases[yi])) / bend, 0, 1) * 100) : null }; };
+    const m = one(s.cur), i = one(s.ideal); if (!m || !i) return null;
+    const dipEx = m.dip - i.dip, hasRise = m.rise != null && i.rise != null, riseEx = hasRise ? (m.rise - m.leg) - (i.rise - i.leg) : 0;
+    const fd = m.dip >= 40 && dipEx >= 30, fr = hasRise && m.rise - m.leg >= 30 && riseEx >= 25;
+    return { m, i, hasRise, fd, fr, ex: Math.max(fd ? dipEx : 0, fr ? riseEx : 0), where: fd && fr ? 'çöküşte ve yükselişte' : fd ? 'çöküşte' : fr ? 'yükselişte' : '' };
+  } catch (e) { console.warn('kol-bacak', e); return null; } }
+duzArm = function (s, ctx) { const a = armPh(s, ctx); if (!a || !(a.fd || a.fr)) return null; const k = a.fd ? a.m.di : a.m.yi; return { me: a.m.dip, id: a.i.dip, ph: s.cur.phases[k].name, ta: a.m.T[k], a }; };
+{ const _kg = knGraph; knGraph = function (s, ctx) { const G = _kg.apply(this, arguments); try { const n = G && G.nodes.find(x => x.k === 'armEarly'), d = n && duzArm(s || session(), ctx || getCtx()); if (!d) return G; const a = d.a, m = a.m, i = a.i;
+    n.ph = d.ph; n.ta = d.ta; n.pi = a.fd ? m.di : m.yi; n.txt = `kollar bacaklardan önce (${a.where})`;
+    const vD = `dizler en altındayken top yolunun %${m.dip} kadarı alınmış (idealde %${i.dip})`, vR = `yükselişte top yolunun %${m.rise} kadarı alınmış, bacak itişinin ise %${m.leg} kadarı tamamlanmış (idealde %${i.rise} ve %${i.leg})`;
+    n.val = [a.fd && vD, a.fr && vR].filter(Boolean).join('; ') + ' · figürden, tahmini';
+    Object.assign(n.r, { label: 'Kollar bacaklardan önce', diff: a.fd ? m.dip - i.dip : m.rise - i.rise, a: a.fd ? m.dip : m.rise, b: a.fd ? i.dip : i.rise });
+    const tD = 'Kollar ve bacaklar aynı ritimde hareket etmiyor. Bacaklar henüz çökerken kollar topu yukarı kaldırmaya başlıyor. Çöküş tamamlandığında top yolunun büyük kısmını almış oluyor, bacakların itişine ise taşıyacak az yol kalıyor.';
+    KN_ILKE.armEarly = a.fd ? tD + (a.fr ? ' Yükselişte de kollar önde gidiyor.' : '') : 'Kollar ve bacaklar aynı ritimde hareket etmiyor. Yükselişte bacaklar itişte geride kalırken kollar topu yukarı taşıyor. Bacakların itişi topa tam ulaşmadan top yolunda ilerlemiş oluyor.';
+  } catch (e) { console.warn('kol-bacak', e); } return G; }; }
+/* videodan top yüksekliği yoksa puan, figürden ölçülen erken kalkışı düşer */
+{ const _ss = syncScores; syncScores = function (s, ctx) { const r = _ss.apply(this, arguments); if (r.A.ballEarly == null) { const a = armPh(s, ctx); if (a && a.ex) { const d = Math.min(20, a.ex / 3); r.guc = Math.round(clamp(r.guc - d, 0, 100)); r.zaman = Math.round(clamp(r.zaman - Math.min(30, a.ex / 3), 0, 100)); } } return r; }; }
+function armRows(s, ctx, row) { const a = armPh(s, ctx); if (!a) return row('Kollar bacaklardan önce', 'ölçülemedi', 'ölçülemedi', 'warn');
+  return row('Çöküşte alınan top yolu (tahmini)', '%' + a.m.dip, '%' + a.i.dip, a.fd ? 'bad' : 'ok') + (a.hasRise ? row('Yükselişte top yolu / bacak itişi (tahmini)', `%${a.m.rise} / %${a.m.leg}`, `%${a.i.rise} / %${a.i.leg}`, a.fr ? 'bad' : 'ok') : row('Yükselişte top yolu / bacak itişi', 'ölçülemedi', 'ölçülemedi', 'warn')); }
 
 
 </script>
