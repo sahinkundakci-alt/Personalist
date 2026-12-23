@@ -1230,7 +1230,7 @@ function computeDims(prof, post) {
     if (!has('calf')) wf.kx = mk(av(has('thigh') ? wf.tx : null)); if (!has('calfD')) wf.kz = mk(av(has('thighD') ? wf.tz : null)); }
   const FT = (post && post.feet) || {}; const fls = ['R', 'L'].map(k => FT[k] && FT[k].len).filter(v => v > 15);
   const foot = fls.length ? clamp(fls.reduce((a, b) => a + b) / fls.length / 100, 0.13 * H, 0.17 * H) : 0.152 * H;
-  return { H, hipH, ankH, thigh, shank, trunk, headH, neck, ua, fa, hand, shHalf, shW, hipHalf: 0.052 * H, foot, girth, musc, armL, def, wf, st: staticOffsets(post && post.static), stance: (post && post.stance || 40) / 100 };
+  return { H, hipH, ankH, thigh, shank, trunk, headH, neck, ua, fa, hand, shHalf, shW, hipHalf: 0.052 * H, foot, girth, musc, armL, def, wf, hfit: (post && post.hfit) || null, st: staticOffsets(post && post.static), stance: (post && post.stance || 40) / 100 };
 }
 /* Bacak zinciri (kalçadan) */
 function legChain(S, p, d, hp, Rp) {
@@ -8331,9 +8331,9 @@ function mkBone0(n, sk, rest) {
     case 'Spine': return X(J.sp[1], F.sp[2], kw, trunkL, kw);
     case 'Spine1': return X(J.sp[2], F.sp[3], kw * (0.5 + 0.5 * shX), trunkL, kw);
     case 'Spine2': return X(J.sp[3], F.sp[4], kw * shX, trunkL, kw);
-    case 'Neck': return X(J.neck, F.neckMid, kw, k * MK_NECK, kw);
+    case 'Neck': { const h = d.hfit || {}, nw = h.nw || 1; return X(vadd(J.neck, m3v(F.neckMid, [0, 0, (h.nz || 0) / 100])), F.neckMid, kw * nw, k * MK_NECK * (1 + (h.dy || 0) / 100 / (rs('Neck', 'Head') * k * MK_NECK)), kw * nw); }
     // baş: boyun tabanından Mixamo oranıyla (bizim baş pivotu biraz yüksekte; boyun uzamasın)
-    case 'Head': case 'HeadTop_End': return X(vadd(J.neck, m3v(F.neckMid, vsc(vsub(R0.Head, R0.Neck), k * MK_NECK))), F.head, k, k, k, 'Head');
+    case 'Head': case 'HeadTop_End': { const h = d.hfit || {}, hk = k; return X(vadd(vadd(J.neck, m3v(F.neckMid, vsc(vsub(R0.Head, R0.Neck), k * MK_NECK))), m3v(F.neckMid, [0, (h.dy || 0) / 100, (h.dz || 0) / 100])), F.head, hk, hk, hk, 'Head'); }
     case 'Shoulder': return X(J['sh' + S], F.thorax, kw * shX, kw, kw, side + 'Arm');
     case 'Arm': return X(J['sh' + S], F['ua' + S], kw, d.ua / rs(side + 'Arm', side + 'ForeArm'), kw);
     case 'ForeArm': return X(J['el' + S], F['fa' + S], kw, d.fa / rs(side + 'ForeArm', side + 'Hand'), kw);
@@ -11399,7 +11399,7 @@ function hmBones(prm) {
       let acc = 0; for (let i = 0; i < 3; i++) { acc += lens[i]; fix.fill(0); fix[root] = 1; for (let j = 0; j < i; j++) fix[chU[j]] = 1; fkAll(); aim(chU[i], chU[i + 1], i === 2 ? Jk.neck : at(acc / tot), 0.6, 1.6); }
       fix.fill(0); fix[root] = 1; fkAll(); }
     for (const [S, s] of [['R', 'r'], ['L', 'l']]) aim(ix('clavicle_' + s), ix('upperarm_' + s), Jk['sh' + S], 0.6, 1.6);
-    aim(ix('neck_01'), ix('head'), Jk.headPivot, 0.6, 1.6);
+    { const h = d.hfit || {}, nb_ = ix('neck_01'); aim(nb_, ix('head'), vadd(Jk.headPivot, m3v(sk.F.neckMid, [0, (h.dy || 0) / 100, (h.dz || 0) / 100])), 0.6, 1.9); }
     fix.fill(0); fix[root] = 1; fkAll(); }
   // 4) iki kemikli uzanma: dirsek/diz ve bilek/ayak bileği bizim eklemlere
   const ik = (a, m, e, tgt, pole) => {
@@ -11436,6 +11436,7 @@ function hmBones(prm) {
     else { const p = HMF.PAR[b]; setR(b, p >= 0 ? rq(p) : hmI()); }
     if (r.sh) fixAt(b, pj(r.b)); }   // omuz ara kemiği omuz ekleminde
   fkAll();
+  { const nw = (d.hfit && d.hfit.nw) || 1; if (Math.abs(nw - 1) > 1e-3) { const nb_ = ix('neck_01'), M = Array.from(Z.subarray(nb_ * 9, nb_ * 9 + 9)), u = HMF.u[nb_], N = new Array(9); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { let v = 0; for (let j = 0; j < 3; j++) v += M[r * 3 + j] * (nw * (j === c ? 1 : 0) + (1 - nw) * u[j] * u[c]); N[r * 3 + c] = v; } Z.set(N, nb_ * 9); } }
   // 6) deri dönüşümleri: ölçek (modelin uzayında) + çift kuaterniyon
   const zt = HMF.zt;
   for (let b = 0; b < nb; b++) {
@@ -13279,7 +13280,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.58';
+const APP_VER = '9.59';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -19038,7 +19039,7 @@ function pkBind(O, b, p, rd) { const cv = O.cv, PT = new Map(); let d = null, pz
   cv.onpointermove = e => { if (PT.has(e.pointerId)) PT.set(e.pointerId, pos(e)); const r = cv.getBoundingClientRect(), it = O.C.it; if (pz && PT.size === 2) { const [a, c] = [...PT.values()], z = clamp(pz.z * Math.hypot(a[0] - c[0], a[1] - c[1]) / pz.d, 1, 6), m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2], n = [(m[0] - O.ox) / O.f, (m[1] - O.oy) / O.f]; O.z = z; const f = Math.min(r.width / it.w, r.height / it.h) * z; O.px = m[0] - n[0] * f - (r.width - it.w * f) / 2; O.py = m[1] - n[1] * f - (r.height - it.h * f) / 2; if (z <= 1.01) O.px = O.py = 0; rd(); return; } if (O.ink) { if (PT.size === 1 && PT.has(e.pointerId)) { const q = pos(e); O.ink.push([(q[0] - O.ox) / O.f, (q[1] - O.oy) / O.f]); rd(); } return; } if (!d) return; const q = pos(e); if (d.pan) { if (O.z > 1) { O.px = d.px + q[0] - d.pan[0]; O.py = d.py + q[1] - d.pan[1]; rd(); } return; }
     const h = d.h, dx = q[0] - d.q[0], dy = q[1] - d.q[1], man = p.manual = p.manual || {}; if (h.t === 'hair') { const pr = p.head.prof, v = clamp(d.v0 + (dx * h.d[0] + dy * h.d[1]) / h.pc, 6, 26), dl = v - pr[h.k][h.i]; pr[h.k][h.i] = Math.round(v * 10) / 10; for (const n of [h.i - 1, h.i + 1]) if (pr[h.k][n]) pr[h.k][n] = Math.round((pr[h.k][n] + dl * 0.5) * 10) / 10; if (h.i === 0) for (const k of 'RLFB') pr[k][0] = pr[h.k][0]; pr.src = 'koç'; p.head.src = 'koç'; } else if (h.t === 'w') { p.posture.widths = p.posture.widths || {}; p.posture.widths[h.key] = Math.round(clamp(d.v0 + 2 * h.sg * dx / h.k, 5, 70) * 10) / 10; man['widths.' + h.key] = kfToday(); } else { const H = p.profile.boy || 175, sg = -dy / h.k; p.profile[h.key] = Math.round(clamp(d.v0 + sg, H * (h.key === 'bacak' ? 0.44 : 0.25), H * (h.key === 'bacak' ? 0.58 : 0.35)) * 2) / 2; man['profile.' + h.key] = kfToday(); if (h.key === 'bacak') { if (d.g0 == null) d.g0 = +p.profile.govde; p.profile.govde = Math.round(clamp(d.g0 - (p.profile.bacak - d.v0), H * 0.25, H * 0.35) * 2) / 2; } }
     d.mv = true; if (!PKU._r) { PKU._r = true; requestAnimationFrame(() => { PKU._r = false; rd(true); }); } };
-  const up = e => { PT.delete(e.pointerId); if (!PT.size) pz = null; if (O.ink) { const L = O.ink; O.ink = null; if (e.type === 'pointerup' && pkHairStroke(O, b, p, L)) { PKU.dirty = true; persist(); APP.dirty = true; onRender(); } else rd(); return; } if (d && d.mv) { PKU.dirty = true; persist(); APP.dirty = true; rd(true); } d = null; }; cv.onpointerup = up; cv.onpointercancel = up; }
+  const up = e => { PT.delete(e.pointerId); if (!PT.size) pz = null; if (O.ink) { const L = O.ink; O.ink = null; if (e.type === 'pointerup' && pkHairStroke(O, b, p, L)) { persist(); APP.dirty = true; onRender(); } else rd(); return; } if (d && d.mv) { PKU.dirty = true; persist(); APP.dirty = true; rd(true); } d = null; }; cv.onpointerup = up; cv.onpointercancel = up; }
 function pkBodyClick(d, b, s) { const p = player(); if ('pkman' in d) { PKU.man = !PKU.man; PKU.draw = false; onRender(); return true; } if ('pkhair' in d) { PKU.draw = !PKU.draw; PKU.man = false; onRender(); return true; } if ('pkhsil' in d) { pkHairClear(b, p); PKU.draw = true; PKU.man = false; onRender(); return true; } if ('pkre' in d) { b.disabled = true; b.textContent = 'Ölçülüyor…'; if (p.manual) for (const k of Object.keys(p.manual)) if (/^(profile\.(bacak|govde|kol|omuz)|widths\.)/.test(k)) delete p.manual[k]; if (p.head && !p.head.stroke) { p.head.src = 'fotoğraf'; delete p.head.prof; } pkBodyRun(s, p).then(() => { PKU.dirty = true; persist(); onRender(); }); return true; } if (d.pkask) { const [k, w] = d.pkask.split('|'), q = (PKR.body.ask || []).find(x => x.key === k); if (q && w === 'foto') { p.profile[k] = q.foto; if (p.manual) delete p.manual['profile.' + k]; } PKR.body.ask = (PKR.body.ask || []).filter(x => x.key !== k); if (p.bodyChk) p.bodyChk.ask = PKR.body.ask; PKU.dirty = true; bump(); persist(); onRender(); return true; } return false; }
 /* beden elle değiştiyse "devam"da figür iki videodan yeniden kurulur */
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-onlock]'); if (!b || !PKU.dirty) return; PKU.dirty = false; const s = session(); if (!s || !s.pk || !s.pk.tr) return; toast('Beden değişti: figür iki videodan yeniden kuruluyor…', 6000); s.pk.v = 0; ballSnapBody(s); }, true);
@@ -19396,6 +19397,58 @@ if (typeof autoFuse === 'function') { const _a = autoFuse; autoFuse = async func
 setInterval(() => { try { if (document.hidden || !APP.data || APP._filmBusy || APP.view.playing || document.getElementById('elOv')) return; const s = session(); if (!s || !s.cur || (s.module && s.module !== 'sut')) return;
     const rep = ekFix(s); window.__ekRep = rep; if (!rep.length) return;
     APP.ver = (APP.ver || 0) + 1; APP.dirty = true; Store.touch('session', s); persist(); } catch (e) { console.warn('el kuralı', e); } }, 2500);
+
+/* ===== v9.59: saç yalnız çizgiden · baş ve boyun fotoğrafa oturur ===== */
+function pkFigAlpha(F, it) { PKU.noHair = true; let L; try { L = outlineLayer(F.ev, F.cam, it.w, it.h, 1, F.ctx, { line: 'rgba(255,255,255,0)', fill: 'rgba(255,255,255,1)', bone: 'rgba(255,255,255,0)' }); } finally { PKU.noHair = false; } const c = document.createElement('canvas'); c.width = it.w; c.height = it.h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(L, 0, 0, it.w, it.h); const D = g.getImageData(0, 0, it.w, it.h).data; return (x, y) => x >= 0 && y >= 0 && x < it.w && y < it.h && D[(y * it.w + x) * 4 + 3] > 90; }
+/* yandan burun ucu: en öndeki nokta (fotoğraf maskesinde ve figürde aynı yöntemle) */
+function pkNoseTip(on, hx, ey, px, fw) { const row = []; for (let c = -1; c <= 10; c += 0.2) { const y = Math.round(ey + c * px); for (let k = 18; k >= -2; k -= 0.15) { const x = Math.round(hx + fw * k * px); if (on(x, y) && on(x - fw * 2, y)) { row.push([y, k]); break; } } } if (!row.length) return null; const nose = Math.max(...row.map(q => q[1])), tip = row.filter(q => q[1] > nose - 0.25); return { nose, ny: tip.reduce((a, q) => a + q[0], 0) / tip.length }; }
+/* önden boyun: çene ile omuz arasındaki en dar yer */
+function pkNeckW(on, hx, y0, y1, px) { let best = null; for (let y = Math.round(y0); y <= y1; y += 2) { const x = Math.round(hx); if (!on(x, y)) continue; let a = x, z = x; while (a > x - 14 * px && on(a - 1, y)) a--; while (z < x + 14 * px && on(z + 1, y)) z++; const w = (z - a) / px; if (w > 6 && (best == null || w < best)) best = w; } return best; }
+/* koçun çizdiği boyun çizgileri: ortak yükseklikte ön–arka arası */
+function pkNeckLines(S) { if (!S || S.length < 2) return null; const xs = (L, y) => { for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i]; if ((a[1] - y) * (b[1] - y) <= 0 && a[1] !== b[1]) return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]); } return null; };
+  const r = L => [Math.min(...L.map(p => p[1])), Math.max(...L.map(p => p[1]))], A = r(S[0]), B = r(S[1]), y0 = Math.max(A[0], B[0]), y1 = Math.min(A[1], B[1]); if (y1 - y0 < 4) return null; const out = []; for (const t of [0.3, 0.45, 0.55, 0.7]) { const y = y0 + (y1 - y0) * t, a = xs(S[0], y), b = xs(S[1], y); if (a != null && b != null) out.push({ y, w: Math.abs(a - b), c: (a + b) / 2 }); } return out.length ? out : null; }
+function pkFigRun(on, hx, y, px) { y = Math.round(y); let x = Math.round(hx); if (!on(x, y)) return null; let a = x, z = x; while (a > x - 18 * px && on(a - 1, y)) a--; while (z < x + 18 * px && on(z + 1, y)) z++; return { w: z - a, c: (a + z) / 2 }; }
+function pkHeadFit(b, p) { const med = v => { v = v.filter(x => x != null && isFinite(x)).sort((a, c) => a - c); return v.length ? v[v.length >> 1] : null; }; const h = { dy: 0, dz: 0, nw: 1, nz: 0, v: 1 }; p.posture.hfit = h;
+  const re = () => { bump(); const ctx = getCtx(); for (const r in b.FS) { const F = b.FS[r]; if (!F) continue; F.ctx = ctx; F.ev.sk = fk(F.ev.pose, ctx.dims, { plant: true }); F.cam.setup(b._C[r].it.w, b._C[r].it.h); } };
+  re(); const geo = r => { const F = b.FS[r], C = b._C[r]; if (!F || !C || !C.M) return null; F.cam.setup(C.it.w, C.it.h); const q = F.cam.proj(F.ev.sk.J.head), px = F.cam.focal / q[2] / 100; const P = C.P, ey = P.eyeR && P.eyeL ? (P.eyeR[2] >= P.eyeL[2] ? P.eyeR[1] : P.eyeL[1]) : q[1]; return { F, C, q, px, ey, fw: C.nr > 0 ? 1 : -1, M: (x, y) => x >= 0 && y >= 0 && x < C.it.w && y < C.it.h && C.M.at(x, y) }; };
+  let G = geo('side'); if (G && G.C.P.nose) { const real = pkNoseTip(G.M, G.q[0], G.ey, G.px, G.fw), ry = G.C.P.nose[1]; if (real) for (let k = 0; k < 3; k++) { G = geo('side'); const f = pkNoseTip(pkFigAlpha(G.F, G.C.it), G.q[0], G.ey, G.px, G.fw); if (!f) break; h.dy = Math.round(clamp(h.dy + (f.ny - ry) / G.px, -6, 6) * 100) / 100; h.dz = Math.round(clamp(h.dz + (real.nose - f.nose), -3, 3) * 100) / 100; h.ok = 1; re(); } }
+  G = geo('front'); if (G) { const P = G.C.P, sy = P.acrR && P.acrL ? (P.acrR[1] + P.acrL[1]) / 2 : G.ey + 22 * G.px; const rw = pkNeckW(G.M, G.q[0], G.ey + 9 * G.px, sy - 2 * G.px, G.px); if (rw) for (let k = 0; k < 2; k++) { G = geo('front'); const fw = pkNeckW(pkFigAlpha(G.F, G.C.it), G.q[0], G.ey + 9 * G.px, sy - 2 * G.px, G.px); if (!fw) break; h.nw = Math.round(clamp(h.nw * rw / fw, 0.72, 1.25) * 1000) / 1000; re(); } }
+  const S = p.head && p.head.neck && pkNeckLines(p.head.neck); if (S) { for (let k = 0; k < 3; k++) { G = geo('side'); if (!G) break; const on = pkFigAlpha(G.F, G.C.it); const nx = G.F.cam.proj(G.F.ev.sk.J.nk[1])[0]; const rows = S.map(s => [s, pkFigRun(on, nx, s.y, G.px)]).filter(q => q[1]); if (!rows.length) break; h.nw = Math.round(clamp(h.nw * med(rows.map(q => q[0].w / q[1].w)), 0.65, 1.35) * 1000) / 1000; re(); } h.line = 1; }
+  b.diff = b.diff || {}; for (const r in b._C) { const D = b.FS[r] && pkDiff(b._C[r], b.FS[r]); if (D) b.diff[r] = D; } return h; }
+
+/* saç: yalnız koçun çizgisi; çizginin bittiği yerden sonrası başa doğru incelir (otomatik okuma karışmaz) */
+function pkHairSet(O, b, p, L) { const F = b.FS[O.r], it = O.C.it; if (!F || L.length < 6 || !p.head) return false; F.cam.setup(it.w, it.h);
+  const J = F.ev.sk.J, c = F.cam.proj(vadd(J.head, vsc(m3v(F.ev.sk.F.head, [0, 1, 0]), 0.012 * F.ctx.dims.H))), px = F.cam.focal / c[2] / 100;
+  const hit = (i, sg) => { const a = i * 15 * D2R, dx = Math.sin(a) * sg, dy = -Math.cos(a); let best = null; for (let k = 1; k < L.length; k++) { const ax = L[k - 1][0] - c[0], ay = L[k - 1][1] - c[1], ex = L[k][0] - L[k - 1][0], ey = L[k][1] - L[k - 1][1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-9) continue; const t = (ax * ey - ay * ex) / den, u = (ax * dy - ay * dx) / den; if (t > 0 && u >= -0.001 && u <= 1.001 && (best == null || t > best)) best = t; } return best == null ? null : Math.round(clamp(best / px, 6, 26) * 10) / 10; };
+  const sets = O.r === 'front' ? [['R', -1], ['L', 1]] : [['F', O.C.nr > 0 ? 1 : -1], ['B', O.C.nr > 0 ? -1 : 1]];
+  const got = sets.map(([k, sg]) => [k, Array.from({ length: 12 }, (_, i) => i > 9 ? null : hit(i, sg))]);
+  if (got.reduce((t, [, v]) => t + v.filter(x => x != null).length, 0) < 4) return false;
+  const full = v => { const n = v.map((x, i) => x != null ? i : -1).filter(i => i >= 0); if (!n.length) return null; const o = v.slice(); for (let i = 0; i < 12; i++) if (o[i] == null) { const a = [...n].reverse().find(j => j < i), z = n.find(j => j > i); if (a != null && z != null) o[i] = v[a] + (v[z] - v[a]) * (i - a) / (z - a); else if (z != null) o[i] = v[z]; else o[i] = Math.max(Math.min(9, v[a]), v[a] - 1.8 * (i - a)); o[i] = Math.round(o[i] * 10) / 10; } return o; };
+  const hd = p.head; const pr = hd.prof && hd.prof.draw === 2 ? JSON.parse(JSON.stringify(hd.prof)) : { v: 1 };
+  for (const [k, v] of got) { const f = full(v); if (f) pr[k] = f; }
+  if (pr.copy) for (const [k, v] of got) if (full(v)) delete pr.copy[k];
+  const any = pr.R || pr.L || pr.B || pr.F; for (const [k, alt] of [['R', 'L'], ['L', 'R'], ['F', 'R'], ['B', 'R']]) if (!pr[k] || (pr.copy && pr.copy[k])) { pr[k] = (pr[alt] || any).slice(); pr.copy = pr.copy || {}; pr.copy[k] = 1; }
+  const top = got.map(([, v]) => v[0]).find(x => x != null); if (top != null) for (const k of 'RLFB') pr[k][0] = top;
+  pr.v = 1; pr.src = 'koç'; pr.draw = 2; return pr; }
+pkHairStroke = function (O, b, p, L) {
+  if (PKU.nk) { if (O.r !== 'side') { toast('Boyun çizgisi yandan fotoğrafta çizilir.', 4000); return false; } const ys = L.map(v => v[1]); if (L.length < 4 || Math.max(...ys) - Math.min(...ys) < 8) { toast('Boyun boyunca yukarıdan aşağıya çiz.', 4000); return false; } const hd = p.head = p.head || {}; const n = (hd.neck || []).length >= 2 ? [] : (hd.neck || []).slice(); n.push(L.map(v => [Math.round(v[0]), Math.round(v[1])])); hd.neck = n; if (n.length === 2) { pkHeadFit(b, p); toast('✓ Boyun çizgilere oturdu.', 3000); } else toast('Şimdi boynun diğer kenarını çiz.', 3500); return true; }
+  if (!p.head) return false; const hd = p.head; if (!hd.stroke && !hd.autoProf && hd.prof) hd.autoProf = JSON.parse(JSON.stringify(hd.prof));
+  const pr = pkHairSet(O, b, p, L); if (!pr) { toast('Çizgi başın çevresinden geçmeli; tekrar çiz.', 4000); return false; } hd.prof = pr; hd.src = 'koç'; hd.stroke = hd.stroke || {}; hd.stroke[O.r] = L.map(v => [Math.round(v[0]), Math.round(v[1])]); bump(); return true; };
+/* eski yöntemle çizilmiş saçı saklı çizgiden yeniden kur */
+function pkHairRedo(b, p) { const hd = p.head; if (!hd || !hd.stroke || !hd.prof || hd.prof.draw === 2) return false; let ok = false; for (const r of ['front', 'side']) if (hd.stroke[r] && b.FS[r]) { const pr = pkHairSet({ r, C: b._C[r] }, b, p, hd.stroke[r]); if (pr) { hd.prof = pr; ok = true; } } return ok; }
+
+{ const _ui = pkBodyUI; pkBodyUI = async function (B, s, p, nx) { const r = await _ui(B, s, p, nx); const b = PKR.body; if (!r || !b || !b.FS || !PKU.O || !B.querySelector('[data-pkhair]')) return r;
+  let ch = false; if (!p.posture.hfit) { try { pkHeadFit(b, p); ch = true; } catch (e) { console.warn('baş-boyun', e); } } try { if (pkHairRedo(b, p)) { bump(); ch = true; } } catch (e) { console.warn('saç', e); }
+  if (ch) { persist(); APP.dirty = true; return _ui(B, s, p, nx).then(x => { pkNeckBtn(B, p); return x; }); } pkNeckBtn(B, p); return r; }; }
+function pkNeckBtn(B, p) { const h = B.querySelector('[data-pkman]'); if (!h || B.querySelector('[data-pkneck]')) return; const n = (p.head && p.head.neck || []).length; h.insertAdjacentHTML('beforebegin', `<button data-pkneck class="${PKU.draw && PKU.nk ? 'ok' : ''}">✏️ Boynu çiz</button>${n ? '<button data-pknsil>Boyun çizgisini sil</button>' : ''}`); const hb = B.querySelector('[data-pkhair]'); if (PKU.nk) { hb.classList.remove('ok'); const t = [...B.querySelectorAll('p')].find(q => q.textContent.startsWith('Parmağınla')); if (t) t.textContent = 'Yandan fotoğrafta boynun önünden bir çizgi, arkasından bir çizgi çek (yukarıdan aşağıya). İki parmakla büyüt.'; } }
+{ const _cl = pkBodyClick; pkBodyClick = function (d, b, s) { const p = player(); if ('pkneck' in d) { PKU.draw = !(PKU.draw && PKU.nk); PKU.nk = PKU.draw; PKU.man = false; onRender(); return true; } if ('pknsil' in d) { if (p.head) delete p.head.neck; delete p.posture.hfit; persist(); APP.dirty = true; onRender(); return true; }
+  if ('pkhair' in d) { if (PKU.nk) PKU.draw = false; PKU.nk = false; } if ('pkman' in d || 'pkhsil' in d) PKU.nk = false; if ('pkre' in d) delete p.posture.hfit; return _cl(d, b, s); }; }
+{ const _pd = pkDraw; pkDraw = function (O, F, p) { _pd(O, F, p); if (!(PKU.draw && PKU.nk) || O.r !== 'side') return; const g = O.cv.getContext('2d'); g.strokeStyle = '#ff8ad8'; g.lineWidth = 2.5; g.lineJoin = g.lineCap = 'round'; for (const st of (p.head && p.head.neck) || []) { g.beginPath(); st.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](O.ox + v[0] * O.f, O.oy + v[1] * O.f)); g.stroke(); } }; }
+/* onay ekranı her açılışta noktasız */
+{ const _oo = onOpen; onOpen = function (step) { PKU.man = false; PKU.draw = false; PKU.nk = false; return _oo.apply(this, arguments); }; }
+/* saçı koç çizdiyse baş tepesi kontrol edilmez */
+{ const _ch = pkChips; pkChips = function (b, p) { if (p.head && p.head.stroke && b.diff) { const d = {}; for (const r in b.diff) d[r] = Object.assign({}, b.diff[r], { rows: b.diff[r].rows.filter(q => q.n !== 'Tepe') }); return _ch(Object.assign({}, b, { diff: d }), p); } return _ch(b, p); }; }
+{ const _ho = hairOf; hairOf = function () { return PKU.noHair ? null : _ho.apply(this, arguments); }; }
 
 
 </script>
