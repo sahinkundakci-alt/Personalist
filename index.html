@@ -13280,7 +13280,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.59';
+const APP_VER = '9.60';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -19337,7 +19337,7 @@ function hatExtras(g, cam, ev, ideal) {
    Şut eli: tutuş/çöküşte topun üstünde-hafif yanda; tetik/bırakışta arkasında-altında. Dirsek dıştaysa parmaklar içe döner.
    Destek eli: yanda, biraz arkada. Bilek yana en çok 15°, geriye en çok 70°. Bölge bir arama yeridir; top videodaki yerinde tutulur.
    Koçun 🖐 ekranında elle yazdığı el korunur. */
-const EK_V = 7, EK_D = 15, EK_E = 70;
+const EK_V = 8, EK_D = 15, EK_E = 70;
 const EK_ARM = ['shE', 'shP', 'shR', 'elb', 'pro', 'wrE', 'wrD'];
 /* evrenin safhası: 0 tutuş/çöküş, 0,5 yükseliş, 1 tetik ve sonrası */
 function ekStage(P, i, ri) { const k = P.findIndex(q => /tetik|set/i.test(q.name)), set = k >= 0 ? k : Math.max(1, ri - 1); return i >= set ? 1 : /yüksel/i.test(P[i].name) ? 0.5 : 0; }
@@ -19375,14 +19375,16 @@ function ekSolve(b, B, stage, shoot) {
   return { pose, st, errBall: Math.hypot(...best.r.slice(0, 3)) / 14 * 100 };
 }
 /* her evreye bir kez uygulanır; yalnız top yeri değişirse yeniden aranır. Koçun kolda yaptığı düzeltme ya da geri alması ezilmez */
-function ekKey(ph) { return EK_V + '|' + ph.name + '|' + JSON.stringify(ph.ball || null); }
+function ekKey(ph, s) { const x = s ? kpPath(s) : null; return EK_V + '|' + ph.name + '|' + JSON.stringify(ph.ball || null) + '|' + (x == null ? '' : Math.round(x)); }
+/* topun yatay yeri: önden video esas; figür 3 cm'den fazla ayrılıyorsa el o yere aranır */
+function ekBall(s, b, i, ri, ctx) { const x = kpPath(s); if (x == null || (ri >= 0 && i > ri)) return b.B; const P = s.cur.phases, ev = evalForm(s.cur, phaseTimes(s.cur)[i], ctx), m = measure(ev, ctx); if (!m || m.ballX == null || Math.abs(m.ballX - x) <= 3) return b.B; return [b.B[0] + (x - m.ballX) / 100, b.B[1], b.B[2]]; }
 function ekArm(ph) { return ['R', 'L'].map(X => EK_ARM.map(k => Math.round(ph.pose[k + X] || 0)).join(',')).join(';'); }
 function ekFix(s) {
   const ctx = getCtx(), S = ctx.shootSide, G = S === 'R' ? 'L' : 'R', P = s.cur.phases, ri = releaseIndex(s.cur), rep = [];
-  P.forEach((ph, i) => { if (!ph.pose || ph.held === false || (ri >= 0 && i > ri) || ph.ekOff || (ph.ek === ekKey(ph) && ekArm(ph) !== ph.ekIn)) return; ph.ek = ekKey(ph); ph.ekIn = ekArm(ph); const stage = ekStage(P, i, ri); let snapped = false;
+  P.forEach((ph, i) => { if (!ph.pose || ph.held === false || (ri >= 0 && i > ri) || ph.ekOff || (ph.ek === ekKey(ph, s) && ekArm(ph) !== ph.ekIn)) return; ph.ek = ekKey(ph, s); ph.ekIn = ekArm(ph); const stage = ekStage(P, i, ri); let snapped = false;
     for (const X of [S, G]) { if (ph.elm && ph.elm[X] && ph.elm[X].src === 'elle') continue; if (X === G && ri >= 0 && i >= ri) continue;
       try { const b = elBase(s, i, X, ctx); if (!b) continue; if (!snapped) { phSnap(s, ph, 'el kuralı'); snapped = true; }
-        const r = ekSolve(b, b.B, stage, X === S); Object.assign(ph.pose, r.pose);
+        const r = ekSolve(b, X === S && stage < 1 ? ekBall(s, b, i, ri, ctx) : b.B, stage, X === S); Object.assign(ph.pose, r.pose);
         if (X === S) elGripSet(ph, X, S, r.st, b.d); else { ph.guideLock = false; ph.gFree = 1; }
         rep.push([ph.name, X, +r.errBall.toFixed(1), Math.round(r.pose['wrD' + X]), Math.round(r.pose['wrE' + X])]); } catch (e) { console.warn('el kuralı', e); } } });
   s.ekV = EK_V; return rep;
@@ -19394,7 +19396,7 @@ function ekReset(s) { if (s && s.cur) for (const ph of s.cur.phases) delete ph.e
 if (typeof bkFixSession === 'function') { const _f = bkFixSession; bkFixSession = function (s) { const n = _f.apply(this, arguments); if (n) ekReset(s); return n; }; }
 if (typeof ballSnap === 'function') { const _b = ballSnap; ballSnap = async function (s) { const n = await _b.apply(this, arguments); if (n) ekReset(s); return n; }; }
 if (typeof autoFuse === 'function') { const _a = autoFuse; autoFuse = async function (s) { const ok = await _a.apply(this, arguments); if (ok) ekReset(s); return ok; }; }
-setInterval(() => { try { if (document.hidden || !APP.data || APP._filmBusy || APP.view.playing || document.getElementById('elOv')) return; const s = session(); if (!s || !s.cur || (s.module && s.module !== 'sut')) return;
+setInterval(() => { try { if (document.hidden || !APP.data || APP._filmBusy || APP.view.playing || document.getElementById('elOv')) return; const s = session(); if (!s || !s.cur || (s.module && s.module !== 'sut') || pkState(s) === 'ok') return;
     const rep = ekFix(s); window.__ekRep = rep; if (!rep.length) return;
     APP.ver = (APP.ver || 0) + 1; APP.dirty = true; Store.touch('session', s); persist(); } catch (e) { console.warn('el kuralı', e); } }, 2500);
 
@@ -19449,6 +19451,51 @@ function pkNeckBtn(B, p) { const h = B.querySelector('[data-pkman]'); if (!h || 
 /* saçı koç çizdiyse baş tepesi kontrol edilmez */
 { const _ch = pkChips; pkChips = function (b, p) { if (p.head && p.head.stroke && b.diff) { const d = {}; for (const r in b.diff) d[r] = Object.assign({}, b.diff[r], { rows: b.diff[r].rows.filter(q => q.n !== 'Tepe') }); return _ch(Object.assign({}, b, { diff: d }), p); } return _ch(b, p); }; }
 { const _ho = hairOf; hairOf = function () { return PKU.noHair ? null : _ho.apply(this, arguments); }; }
+
+/* ===== v9.60 menü sayfaları sağdaki alanda · sporcu girişi · onaylı figür sabit ===== */
+const KPP = { page: null, sid: null };
+/* figür gerektirmeyen bilgi sayfaları: figür açılmadan sağ alanda */
+const kpIsPage = id => /^(pl\.prof|pl\.ses|bf\.all|er\.list|in\.obs|an\.p|an\.all|an\.[DKT]\d+|rp\.note|rp\.act|rp\.road|rp\.prog)$/.test(id);
+for (const id of ['ref.pers', 'ref.real', 'st.exp']) KP_WIN.add(id);
+const kpCap2 = s => !!(s && (s.pk || s._blank));
+{ const css = document.createElement('style'); css.textContent = `
+body.kpHome #transport{display:none!important}
+body.kpHome #modal{left:var(--kpl);top:var(--kpt);background:var(--bg,#0e1319)}
+body.kpHome #modal .box{width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;border-radius:0;margin:0}
+body.kpPage #side{display:flex!important;flex-direction:column;position:fixed!important;left:var(--kpl);top:var(--kpt);right:0;bottom:0;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;z-index:16;background:#0e1319;overflow:auto}
+body.kpPage #side #tabs,body.kpPage #side .sidehd{display:none!important}
+body.kpPage #side #tabbody{flex:1;overflow:auto;max-height:none!important;height:auto!important;padding-top:4px}
+#kpHd{display:none;gap:8px;padding:10px 12px;position:sticky;top:0;background:#0e1319;z-index:2}
+body.kpPage #kpHd{display:flex}
+#kpHd button{background:#1b222c;color:#fff;border:0;border-radius:9px;padding:10px 16px;font:700 15px Barlow,Arial}
+@media (max-width:759px){body.kpHome #main.navshow #nav{z-index:40}}
+.pnx{margin-top:.5rem}`; document.head.appendChild(css); }
+function kpHead() { const side = document.getElementById('side'); if (!side || document.getElementById('kpHd')) return; const h = document.createElement('div'); h.id = 'kpHd'; h.innerHTML = '<button data-kph="home">‹ Ana sayfa</button><button data-kph="fig">🧍 Figürde göster</button>'; side.prepend(h);
+  h.onclick = e => { const b = e.target.closest('[data-kph]'); if (!b) return; const fig = b.dataset.kph === 'fig'; KPP.page = null; KPT.open = fig ? session().id : null; if (!fig) { APP.view.navItem = null; APP.view.navCard = null; renderNav(); } kpTick(); }; }
+/* listedeki bir ana dokunulunca figür açılır */
+document.addEventListener('click', e => { if (KPP.page && e.target.closest && e.target.closest('#tabbody .bfi, #tabbody [data-seek], #tabbody [data-goto]')) { KPP.page = null; KPT.open = session().id; kpTick(); } }, true);
+kpTick = function () { try { const s = APP.data && session(); if (!s) return; const busy = !!(APP._filmBusy && typeof FILM !== 'undefined' && FILM.busy); let w = document.getElementById('kpWait'); if (busy && !w) { w = document.createElement('div'); w.id = 'kpWait'; w.textContent = '⏳ Video hazırlanıyor, bitene kadar bekle…'; w.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:95;pointer-events:none;background:#e8590c;color:#fff;border-radius:9px;padding:10px 18px;font:700 15px Barlow,Arial;white-space:nowrap'; document.body.appendChild(w); } else if (!busy) w?.remove(); if (APP._filmBusy) return;
+    kpHead(); if (KPP.sid !== s.id) { KPP.sid = s.id; KPP.page = null; }
+    const cap = kpCap2(s); if (cap && APP.view.playing) { KPT.open = s.id; KPP.page = null; } const off = cap && KPT.open !== s.id, page = off && !!KPP.page, home = off && !page;
+    const B = document.body.classList; B.toggle('kpHome', off); B.toggle('kpPage', page);
+    let cur = document.getElementById('kpSum'); const sig = home ? [s.id, pkState(s), s.appr && s.appr.done, s.appr && s.appr.sig, !!s.pk, player().name].join('|') : '';
+    if (cur && sig !== KPT.sig) { cur.remove(); cur = null; } if (home && !cur) { kpSum(s); cur = document.getElementById('kpSum'); } KPT.sig = sig;
+    const A = kpArea(); document.body.style.setProperty('--kpl', A.left + 'px'); document.body.style.setProperty('--kpt', A.top + 'px'); if (cur) { cur.style.left = A.left + 'px'; cur.style.top = A.top + 'px'; }
+    if (APP._figOff && !off) APP.dirty = true; APP._figOff = off; kpRef(s, cap && !off);
+    let back = document.getElementById('kpBack'); if (cap && !off) { if (!back) { back = document.createElement('button'); back.id = 'kpBack'; back.textContent = '▣ Figürü kapat'; back.style.cssText = 'position:fixed;left:8px;bottom:12px;z-index:39;background:#e8590c;color:#fff;border:1px solid #3a4556;border-radius:9px;padding:9px 14px;white-space:nowrap'; back.onclick = () => { KPT.open = null; KPT.ref = null; APP.view.playing = false; kpTick(); }; document.body.appendChild(back); } back.style.width = Math.max(130, A.left - 16) + 'px'; } else back?.remove(); } catch (e) { console.warn('özet', e); } };
+/* yeni sporcu: henüz kaydı yok → ana sayfada sıradaki adım */
+{ const _ks = kpSum; kpSum = function (s) { if (s.pk || !s._blank) return _ks(s); const ov = kpBox('kpSum', 'position:fixed;right:0;bottom:0;z-index:15'), p = player(), f = p.profile || {};
+  ov.innerHTML = `<h2 style="margin:0">${esc(p.name || 'Sporcu')}</h2><p style="color:#9aa6b5;margin:4px 0 12px">${[f.boy && f.boy + ' cm', f.kilo && f.kilo + ' kg', f.sutEli === 'L' ? 'sol el' : 'sağ el', 'henüz çekim yok'].filter(Boolean).join(' · ')}</p><div style="display:flex;gap:8px;flex-wrap:wrap">${kpBtn(['add', '📥 Video ve foto ekle'], true)}${kpBtn(['code', '📋 Kod / yedek yükle'])}${kpBtn(['pro', '👤 Profil'])}${kpBtn(['fig', '🧍 Figürü aç'])}</div>`;
+  document.body.appendChild(ov); ov.onclick = e => { const b = e.target.closest('[data-kp]'); if (!b) return; const k = b.dataset.kp; if (k === 'add') { APP._ssNoPick = true; try { SSAPP.usePlayer(p.id); } catch (e2) { } try { navGo('ss.open'); } finally { APP._ssNoPick = false; } } else if (k === 'code') navGo('in.code'); else if (k === 'pro') navGo('pl.prof'); else { KPT.open = s.id; kpTick(); } }; }; }
+{ const _ng = navGo; navGo = function (id) { const s = APP.data && session(); if (document.body.classList.contains('kpHome') && document.getElementById('modal').classList.contains('show')) try { closeModal(); } catch (e) { }
+  const page = s && kpCap2(s) && kpIsPage(id); const r = _ng.apply(this, arguments); if (page) { KPT.open = null; KPP.sid = session().id; KPP.page = id; } else KPP.page = null; setTimeout(kpTick, 30); return r; }; }
+/* yeni kişi formu: şut gözü ve vücut tipi */
+{ const _pk = pickPerson; pickPerson = function (o, cb) { const x = { goz: 'auto', vucut: 'normal' }; const _pc = pplCreate; _pk(o, function () { return cb.apply(this, arguments); }); const el = document.getElementById('pnEl'); if (!el) return;
+  const seg = (id, k, L) => `<div class="seg pnx" id="${id}">${L.map(([v, t]) => `<button data-v="${v}" class="${x[k] === v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  el.insertAdjacentHTML('afterend', seg('pnGz', 'goz', [['auto', 'Şut gözü: eliyle aynı'], ['R', 'Sağ göz'], ['L', 'Sol göz']]) + seg('pnVt', 'vucut', [['ince', 'İnce'], ['normal', 'Normal'], ['guclu', 'Güçlü'], ['kasli', 'Kaslı']]));
+  for (const [id, k] of [['pnGz', 'goz'], ['pnVt', 'vucut']]) document.querySelectorAll('#' + id + ' button').forEach(b => b.onclick = () => { x[k] = b.dataset.v; document.querySelectorAll('#' + id + ' button').forEach(z => z.classList.toggle('on', z === b)); });
+  const ok = document.getElementById('pplOk'), was = ok.onclick; ok.onclick = function () { APP._pnExtra = x; try { return was.apply(this, arguments); } finally { APP._pnExtra = null; } }; }; }
+{ const _pc = pplCreate; pplCreate = function (f) { const p = _pc(f), x = APP._pnExtra; if (x) { if (x.goz !== 'auto') p.profile.basinGoz = x.goz; p.profile.vucut = x.vucut; try { Store.touch('player', p); persist(); bump(); fillHeader(); } catch (e) { } } return p; }; }
 
 
 </script>
