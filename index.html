@@ -1230,7 +1230,8 @@ function computeDims(prof, post) {
     if (!has('calf')) wf.kx = mk(av(has('thigh') ? wf.tx : null)); if (!has('calfD')) wf.kz = mk(av(has('thighD') ? wf.tz : null)); }
   const FT = (post && post.feet) || {}; const fls = ['R', 'L'].map(k => FT[k] && FT[k].len).filter(v => v > 15);
   const foot = fls.length ? clamp(fls.reduce((a, b) => a + b) / fls.length / 100, 0.13 * H, 0.17 * H) : 0.152 * H;
-  return { H, hipH, ankH, thigh, shank, trunk, headH, neck, ua, fa, hand, shHalf, shW, hipHalf: 0.052 * H, foot, girth, musc, armL, def, wf, hfit: (post && post.hfit) || null, st: staticOffsets(post && post.static), stance: (post && post.stance || 40) / 100 };
+  const th_ = clamp(((post && post.hfit && post.hfit.th) || 0) / 100, -0.03, 0.03);
+  return { H, hipH: hipH + th_, ankH, thigh: thigh + th_, shank, trunk: trunk - th_, headH, neck, ua, fa, hand, shHalf, shW, hipHalf: 0.052 * H, foot, girth, musc, armL, def, wf, hfit: (post && post.hfit) || null, st: staticOffsets(post && post.static), stance: (post && post.stance || 40) / 100 };
 }
 /* Bacak zinciri (kalçadan) */
 function legChain(S, p, d, hp, Rp) {
@@ -11208,7 +11209,7 @@ function hmParams(pl) {
 }
 /* dinlenme duruşunda gövde: belirginlik + kas hacmi + kalınlık; şort gövdeyle birlikte kayar */
 function hmMix(prm) {
-  const vol = prm.vol || new Float32Array(38), key = prm.kid.toFixed(3) + '|' + (prm.g || 1).toFixed(3) + '|' + (prm.def ?? 0.45).toFixed(3) + '|' + Array.from(vol, x => x.toFixed(2)).join(',');
+  const vol = prm.vol || new Float32Array(38), key = prm.kid.toFixed(3) + '|' + (prm.g || 1).toFixed(3) + '|' + (prm.def ?? 0.45).toFixed(3) + '|' + Array.from(vol, x => x.toFixed(2)).join(',') + '|' + ((prm.fit && prm.fit.bh) || 0) + '|' + ((prm.fit && prm.fit.sd) || 0) + '|' + ((prm.fit && prm.fit.oc != null) ? prm.fit.oc : 1);
   if (HMF.key === key) return; HMF.key = key;
   const { V, S, R, NV, nbody: nb, nbox, nv, reg, TA, dmask, cov } = HMF, def = prm.def ?? 0.45, g = prm.g || 1, REG = HMF.REG;
   const amp = REG.map(r => HM_REG_AMP[r] || 0.008);
@@ -11221,6 +11222,7 @@ function hmMix(prm) {
     if ((cov[i >> 3] >> (7 - (i & 7))) & 1) d -= 0.008;   // şort altındaki deri içeride (kumaştan taşmasın)
     R[i3] = x + NV[i3] * d; R[i3 + 1] = y + NV[i3 + 1] * d; R[i3 + 2] = z + NV[i3 + 2] * d;
   }
+  try { if (typeof hmShape === 'function') hmShape(R, prm.fit); } catch (e) { console.warn('biçim', e); }
   // şort gövdeyle birlikte kayar (kesim noktalarında iki köşe arası); deri içeri itildiyse kumaş yerinde kalır
   const cv = b => ((cov[b >> 3] >> (7 - (b & 7))) & 1) ? 0.008 : 0, dsp = (b, c) => R[b * 3 + c] - V[b * 3 + c] + NV[b * 3 + c] * cv(b);
   for (let j = 0; j < nbox; j++) { const i = nb + j, a = HMF.xnear[j * 2], b = HMF.xnear[j * 2 + 1], w = HMF.xw[j] / 255; for (let c = 0; c < 3; c++) R[i * 3 + c] = V[i * 3 + c] + dsp(a, c) * (1 - w) + dsp(b, c) * w; }
@@ -13283,7 +13285,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.62';
+const APP_VER = '9.63';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -19527,8 +19529,8 @@ function armRows(s, ctx, row) { const a = armPh(s, ctx); if (!a) return row('Kol
   return row('Çöküşte alınan top yolu (tahmini)', '%' + a.m.dip, '%' + a.i.dip, a.fd ? 'bad' : 'ok') + (a.hasRise ? row('Yükselişte top yolu / bacak itişi (tahmini)', `%${a.m.rise} / %${a.m.leg}`, `%${a.i.rise} / %${a.i.leg}`, a.fr ? 'bad' : 'ok') : row('Yükselişte top yolu / bacak itişi', 'ölçülemedi', 'ölçülemedi', 'warn')); }
 
 /* ===== v9.62 saç modelleri · boyun 4 nokta · baş ayarı ===== */
-const SAC = [['yok', 'Saçsız'], ['kisa', 'Kısa'], ['orta', 'Orta dağınık'], ['uzun', 'Uzun dağınık'], ['kivircik', 'Kıvırcık'], ['kuyruk', 'At kuyruğu'], ['topuz', 'Topuz'], ['orgu', 'Örgülü']];
-function sacOf(p) { p = p || player(); const h = (p && p.head) || {}; const o = h.model || { m: h.stroke || (h.prof && h.prof.draw) ? 'uzun' : h.side > 3 && h.back > 3 ? 'uzun' : h.top > 0 ? 'orta' : 'yok' }; return { m: o.m, v: o.v || 0, l: o.l || 0, o: o.o || 0, band: !!o.band }; }
+const SAC = [['yok', 'Saçsız'], ['kisa', 'Kısa'], ['fade', 'Fade'], ['orta', 'Orta dağınık'], ['uzun', 'Uzun dağınık'], ['kivircik', 'Kıvırcık'], ['kuyruk', 'At kuyruğu'], ['topuz', 'Topuz'], ['orgu', 'Örgülü']];
+function sacOf(p) { p = p || player(); const h = (p && p.head) || {}; const o = h.model || { m: h.stroke || (h.prof && h.prof.draw) ? 'uzun' : h.side > 3 && h.back > 3 ? 'uzun' : h.top > 0 ? 'orta' : 'yok' }; return { m: o.m, v: o.v || 0, l: o.l || 0, o: o.o || 0, y: o.y || 0, band: !!o.band }; }
 /* eski kafa derisini şişiren saç tamamen kapalı */
 hairOf = function () { return null; };
 /* baş yerel koordinatı (cm): x yan, y yukarı, z öne */
@@ -19537,11 +19539,12 @@ function sacBalls(a) { if (a.m === 'yok') return { E: [], B: [] }; const v = 1 +
   const chain = (P, r0, r1, n) => { for (let i = 0; i <= n; i++) { const t = i / n, s = t * (P.length - 1), k = Math.min(P.length - 2, Math.floor(s)), f = s - k; B.push([P[k][0] + (P[k + 1][0] - P[k][0]) * f, P[k][1] + (P[k + 1][1] - P[k][1]) * f, P[k][2] + (P[k + 1][2] - P[k][2]) * f, r0 + (r1 - r0) * t]); } };
   /* yüzeydeki tutamlar: yüzün önüne gelmez */
   const tufts = (n, r, ymin, rx, ry, rz, dz) => { for (let i = 0; i < n; i++) { const y = 1 - 2 * (i + 0.5) / n, q = Math.sqrt(1 - y * y), th = i * 2.39996, x = q * Math.cos(th), z = q * Math.sin(th); if (y < ymin || (z > 0.35 && y < 0.5)) continue; const k = 0.75 + 0.5 * Math.abs(Math.sin(i * 7.3)); B.push([x * (rx + v * 0.4), y * (ry - 2.6 + v * 0.7) + 0.7 + o, z * (rz + v * 0.4) + dz, r * k * (0.8 + 0.2 * v)]); } };
-  if (a.m === 'kisa') cap(2.2, -0.9, 7.4, 8.6, 9.0);
+  if (a.m === 'fade') { /* gerçek fade: yan ve ense sıfıra yakın, hacim yalnız tepede */ const k = clamp(0.56 + (a.y || 0) * 0.08, 0.32, 0.8); E.push([0, 0.55 + o * 0.4, -0.9, 6.35, 6.65, 8.25, -0.3]); for (let i = 0; i < 220; i++) { const y = 1 - 2 * (i + 0.5) / 220, q = Math.sqrt(1 - y * y), th = i * 2.39996, x = q * Math.cos(th), z = q * Math.sin(th); if (y < k || (z > 0.6 && y < 0.74)) continue; const w = 0.75 + 0.5 * Math.abs(Math.sin(i * 7.3)), t = clamp((y - k) / 0.24, 0, 1); B.push([Math.sign(x) * Math.pow(Math.abs(x), 0.75) * (6.2 + 0.9 * t), y * (8.3 + v * 1.0 + a.l * 0.6) + 1.2 + o, z * 8.4 - 0.7, 1.8 * w * (0.25 + 0.75 * t) * (0.8 + 0.2 * v)]); } }
+  else if (a.m === 'kisa') cap(2.2, -0.9, 7.4, 8.6, 9.0);
   else if (a.m === 'orta') { cap(2.0, -1.2, 7.7, 8.9, 9.4); tufts(70, 1.25, -0.12, 7.7, 8.9, 9.4, -1.2); }
   else if (a.m === 'uzun') { cap(2.0, -1.2, 7.7, 8.9, 9.4); tufts(70, 1.3, -0.05, 7.7, 8.9, 9.4, -1.2);
     for (const s of [-1, 1]) { chain([[s * 6.6, 2, -1.5], [s * 7.9, -4, -2.6], [s * (7.4 + v * 0.3), -10 - l, -3]], 2.3, 1.25, 16); chain([[s * 5.6, 0, -5], [s * 6.8, -6, -6.6], [s * 6.2, -11.5 - l, -6]], 2.6, 1.4, 16); }
-    for (const [x, len] of [[-4.2, 11.2], [-2.1, 12.4], [0, 11.6], [2.1, 12.8], [4.2, 10.8]]) chain([[x, -1, -8.6], [x * 1.1, -6.5, -10.2], [x * 1.2, -len - l, -10.4]], 2.8, 1.3, 16); }
+    for (const [x, len] of [[-4.2, 11.2], [-2.1, 12.4], [0, 11.6], [2.1, 12.8], [4.2, 10.8]]) chain([[x, -1, -8.4], [x * 1.05, -6, -8.4], [x * 0.9, -len * 0.82 - l, -5.6]], 2.8, 1.5, 16); chain([[0, -2, -6], [0, -6.5 - l * 0.6, -4.8]], 3.4, 2.6, 8); }
   else if (a.m === 'kivircik') { cap(2.4, -1.2, 8.0, 9.2, 9.4); tufts(150, 2.0 + a.v * 0.2 + a.l * 0.15, -0.3 - a.l * 0.08, 8.2, 9.4, 9.6, -1.2); }
   else if (a.m === 'kuyruk') { cap(2.2, -0.9, 7.4, 8.6, 9.1); chain([[0, 0.5 + o * 2, -9], [0, 1 + o * 2, -13], [0, -5.5 + o, -14], [0.6, -13 - l, -12]], 2.2 + v * 0.25, 0.5, 26); }
   else if (a.m === 'topuz') { cap(2.2, -0.9, 7.4, 8.6, 9.1); B.push([0, 9.6 + o * 1.4, -5.6 - o * 0.6, 3.5 + v * 0.5 + a.l * 0.5]); }
@@ -19554,7 +19557,7 @@ function sacDraw(m, camObj, cssW, cssH, r, ev) { if (PKU.noHair || APP.settings.
   camObj.setup(cssW, cssH); const P = q => { const w = vadd(c, m3v(Rh, [q[0] * k / 100, q[1] * k / 100, q[2] * k / 100])), s = camObj.proj(w); return s[2] > 0.1 ? [s[0] * r, s[1] * r, s[2]] : null; };
   const g = m.getContext('2d'); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff';
   const fill = pts => { const h = sacHull(pts.filter(Boolean)); if (h.length < 3) return; g.beginPath(); h.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q[0], q[1])); g.closePath(); g.fill(); };
-  const G = sacBalls(a); for (const [x, y, z, rx, ry, rz] of G.E) fill(SAC_U.filter(u => u[1] > -0.3).map(u => P([x + u[0] * rx, y + u[1] * ry, z + u[2] * rz])));
+  const G = sacBalls(a); for (const [x, y, z, rx, ry, rz, mu = -0.3] of G.E) fill(SAC_U.filter(u => u[1] > mu).map(u => P([x + u[0] * rx, y + u[1] * ry, z + u[2] * rz])));
   for (const [x, y, z, rr] of G.B) fill(SAC_U.map(u => P([x + u[0] * rr, y + u[1] * rr, z + u[2] * rr])));
   g.restore(); if (!a.band) return null;
   const rv = a.m === 'yok' ? 0 : 0.6 + a.v * 0.25, ring = []; for (let i = 0; i <= 48; i++) { const t = i / 48 * Math.PI * 2; ring.push([Math.cos(t) * (7.9 + rv), 2.4 + a.o * 0.4 + Math.sin(t) * 1.2, Math.sin(t) * (9.4 + rv) - 0.8]); }
@@ -19576,12 +19579,12 @@ function sacUI(B, p) { const old = B.querySelector('#sacBox'); old?.remove(); co
   const btn = (d, t, on) => `<button ${d} style="padding:8px 12px" class="${on ? 'ok' : ''}">${t}</button>`;
   const pm = (k, lab, val) => `<span style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 4px 0"><b style="min-width:92px">${lab}</b>${btn(`data-sac="${k}|-1"`, '−')}<b style="min-width:34px;text-align:center">${val}</b>${btn(`data-sac="${k}|1"`, '+')}</span>`;
   const el = document.createElement('div'); el.id = 'sacBox'; el.innerHTML = `<div class="cd"><h3>Boyun ve baş</h3><p>Yüz fotoğrafa oturmuyorsa önce baş eğimini, sonra boyu ayarla. Boyun ölçüsü sporcuya aittir, evrelerde değişmez.</p><div class="rw" style="margin:6px 0">${btn('data-bn="on"', '📍 4 nokta ile boyun', BN.on)}${n ? btn('data-bn="reset"', 'Noktaları sıfırla') : ''}</div>${BN.on ? '<p style="color:#ffd666">Önden fotoğrafta dört noktayı yerine çek. Sporcu karşıya bakmalı; çene aşağıdaysa boyun kısa ölçülür.</p>' : ''}${n && n.warn ? `<p style="color:#e8d48a">${n.warn}</p>` : ''}${pm('pit', 'Baş eğimi', (p.head && p.head.adj && p.head.adj.f || 0) + '°')}${pm('rol', 'Baş yana', (p.head && p.head.adj && p.head.adj.s || 0) + '°')}${pm('dz', 'Baş öne', (h.dz || 0).toFixed(1))}${pm('dy', 'Boyun boyu', (h.dy || 0).toFixed(1))}${pm('nw', 'Boyun eni', '%' + Math.round((h.nw || 1) * 100))}</div>
-    <div class="cd"><h3>Saç</h3><div class="rw" style="flex-wrap:wrap;gap:6px">${SAC.map(([k, l]) => btn(`data-sacm="${k}"`, l, a.m === k)).join('')}${btn('data-sacm="band"', 'Saç bandı', a.band)}</div>${a.m === 'yok' ? '' : `<div style="margin-top:8px">${pm('v', 'Kabarıklık', a.v)}${pm('l', 'Uzunluk', a.l)}${pm('o', 'Oturuş', a.o)}</div>`}</div>`;
+    <div class="cd"><h3>Saç</h3><div class="rw" style="flex-wrap:wrap;gap:6px">${SAC.map(([k, l]) => btn(`data-sacm="${k}"`, l, a.m === k)).join('')}${btn('data-sacm="band"', 'Saç bandı', a.band)}</div>${a.m === 'yok' ? '' : `<div style="margin-top:8px">${pm('v', 'Kabarıklık', a.v)}${pm('l', 'Uzunluk', a.l)}${pm('o', 'Oturuş', a.o)}${a.m === 'fade' ? pm('y', 'Yan kısalığı', a.y || 0) : ''}</div>`}</div>`;
   const anchor = [...B.children].find(c => c.querySelector && c.querySelector('[data-pk]')); if (anchor) { const tx = anchor.nextElementSibling; (tx && tx.tagName === 'P' ? tx : anchor).insertAdjacentElement('afterend', el); } else B.appendChild(el); }
 { const _ui = pkBodyUI; pkBodyUI = async function (B, s, p, nx) { PKU.draw = false; PKU.nk = false; const r = await _ui(B, s, p, nx); if (r && B.querySelector('[data-pk]')) { sacUI(B, p); [...B.querySelectorAll('p')].forEach(q => { if (/saçın dış kenarından|boynun önünden/.test(q.textContent)) q.textContent = 'Sarı çizgi figürün dış hattı.'; }); setTimeout(() => PKU.rd && PKU.rd(), 40); } return r; }; }
 { const _cl = pkBodyClick; pkBodyClick = function (d, b, s) { const p = player();
   if ('sacm' in d) { p.head = p.head || {}; const a = sacOf(p); if (d.sacm === 'band') a.band = !a.band; else a.m = d.sacm; p.head.model = a; persist(); APP.dirty = true; onRender(); return true; }
-  if ('sac' in d) { const [k, sg] = d.sac.split('|'), s_ = +sg; p.head = p.head || {}; if ('vlo'.includes(k)) { const a = sacOf(p); a[k] = clamp(a[k] + s_, k === 'v' ? -2 : -3, k === 'v' ? 3 : 3); p.head.model = a; persist(); APP.dirty = true; } else if (k === 'pit' || k === 'rol') { const j = p.head.adj = p.head.adj || { f: 0, s: 0 }, q = k === 'pit' ? 'f' : 's'; j[q] = clamp((j[q] || 0) + 3 * s_, -24, 24); bnRefit(p); } else { const h = p.posture.hfit || { dy: 0, dz: 0, nw: 1 }; bnSet(p, k, (k === 'nw' ? h.nw || 1 : h[k] || 0) + s_ * (k === 'nw' ? 0.03 : 0.5)); if (p.head.neck4) { const n = p.head.neck4; n.base = { dy: p.posture.hfit.dy, nw: p.posture.hfit.nw }; n.auto = n.pts.map(q => q.slice()); } bnRefit(p); } onRender(); return true; }
+  if ('sac' in d) { const [k, sg] = d.sac.split('|'), s_ = +sg; p.head = p.head || {}; if ('vloy'.includes(k)) { const a = sacOf(p); a[k] = clamp((a[k] || 0) + s_, k === 'v' ? -2 : -3, k === 'v' ? 3 : 3); p.head.model = a; persist(); APP.dirty = true; } else if (k === 'pit' || k === 'rol') { const j = p.head.adj = p.head.adj || { f: 0, s: 0 }, q = k === 'pit' ? 'f' : 's'; j[q] = clamp((j[q] || 0) + 3 * s_, -24, 24); bnRefit(p); } else { const h = p.posture.hfit || { dy: 0, dz: 0, nw: 1 }; bnSet(p, k, (k === 'nw' ? h.nw || 1 : h[k] || 0) + s_ * (k === 'nw' ? 0.03 : 0.5)); if (p.head.neck4) { const n = p.head.neck4; n.base = { dy: p.posture.hfit.dy, nw: p.posture.hfit.nw }; n.auto = n.pts.map(q => q.slice()); } bnRefit(p); } onRender(); return true; }
   if ('bn' in d) { if (d.bn === 'on') { BN.on = !BN.on; if (BN.on) PKU.man = false; } else if (p.head && p.head.neck4) { bnSet(p, 'dy', p.head.neck4.base.dy); bnSet(p, 'nw', p.head.neck4.base.nw); delete p.head.neck4; bnRefit(p); } onRender(); return true; }
   if ('pkman' in d) BN.on = false; if ('pkre' in d && p.head) delete p.head.neck4; return _cl(d, b, s); }; }
 /* baş eğimi ayarı duruş figürüne eklenir; boyun noktaları önden fotoğrafta */
@@ -19602,6 +19605,67 @@ document.addEventListener('click', e => { const t = e.target.closest && e.target
 { const _ch = pkChips; pkChips = function (b, p) { if (b.diff) { const d = {}; for (const r in b.diff) d[r] = Object.assign({}, b.diff[r], { rows: b.diff[r].rows.filter(q => q.n !== 'Tepe') }); return _ch(Object.assign({}, b, { diff: d }), p); } return _ch(b, p); }; }
 /* belgesel: ölçü bandı üstteyken görüntü bandın altına küçülür, baş kapanmaz */
 { const _on = ozNotes; ozNotes = function (g, x, u, V) { try { const N = x.notes || [], st = Math.min(x.d * 0.22, 1.6), a = dpIn(u, st, 0.4) * clamp((x.d - u) / 0.3, 0, 1); if (N.length && a > 0 && ['stance', 'elbow', 'hand', 'drift', 'knee'].includes(x.k)) { const H = 132 * a, k = (V.h - H) / V.h, t = g.__tmp || (g.__tmp = document.createElement('canvas')), m = g.getTransform(); t.width = Math.round(V.w * m.a); t.height = Math.round(V.h * m.d); t.getContext('2d').drawImage(g.canvas, V.x * m.a, V.y * m.d, t.width, t.height, 0, 0, t.width, t.height); g.save(); g.globalAlpha = 1; g.fillStyle = DP.bg; g.fillRect(V.x, V.y, V.w, V.h); g.drawImage(t, V.x + V.w * (1 - k) / 2, V.y + H, V.w * k, V.h * k); g.restore(); } } catch (e) { console.warn('bant', e); } return _on.apply(this, arguments); }; }
+
+/* v9.63 figür fotoğrafa kendisi oturur: omuz köşesi, kalça yüksekliği, uyluk boyu. + / − yalnız yedek. */
+const otB = (v, c, w) => Math.abs(v - c) >= w ? 0 : Math.cos((v - c) / w * Math.PI / 2) ** 2;
+const otS = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+/* dinlenme duruşundaki derinin biçimi (şort deriyle birlikte kayar) */
+function hmShape(R, fit) { const { V, nbody: nb, adjS, adjI } = HMF, bh = ((fit && fit.bh) || 0) / 100, sd = 0.010 + ((fit && fit.sd) || 0) / 100, oc = (fit && fit.oc != null ? fit.oc : 1) / 100;
+  for (let i = 0; i < nb; i++) { const x = V[i * 3], y = V[i * 3 + 1], z = V[i * 3 + 2], ax = Math.abs(x);
+    if (bh && z < -0.025 && ax < 0.21 && y > 0.79 && y < 1.11) { const w = otS((-z - 0.025) / 0.05); R[i * 3 + 1] += bh * otB(y, 0.945, 0.15) * w; R[i * 3 + 2] += w * bh * (0.3 * otB(y, 0.88, 0.085) - 0.22 * otB(y, 1.0, 0.075)); }
+    if (y > 1.43 && y < 1.63) { R[i * 3 + 1] -= sd * otB(ax, 0.205, 0.075) * otS((y - 1.44) / 0.09); R[i * 3 + 1] += 0.014 * otB(ax, 0.088, 0.058) * otS((y - 1.50) / 0.05) * (1 - otS((y - 1.60) / 0.03)); } }
+  /* kafatasının arka çıkıntısı ve altında ense çukuru */
+  for (let i = 0; i < nb; i++) { const x = V[i * 3], y = V[i * 3 + 1], z = V[i * 3 + 2], ax = Math.abs(x);
+    if (z < -0.03 && ax < 0.11 && y > 1.56 && y < 1.83) { const w = otS((-z - 0.03) / 0.05) * otB(x, 0, 0.11); R[i * 3 + 2] -= oc * w * otB(y, 1.715, 0.085); R[i * 3 + 2] += 1.3 * oc * w * otB(y, 1.605, 0.06); } }
+  /* boyun dibindeki basamak: ön yüzey yumuşatılır */
+  const W = []; for (let i = 0; i < nb; i++) { const x = V[i * 3], y = V[i * 3 + 1], z = V[i * 3 + 2]; if (z > -0.01 && Math.abs(x) < 0.11 && y > 1.43 && y < 1.59) { const w = otB(y, 1.51, 0.08) * otB(x, 0, 0.11) * otS((z + 0.01) / 0.03); if (w > 0.02) W.push([i, w]); } }
+  const T = new Float32Array(W.length * 3);
+  for (let it = 0; it < 16; it++) { W.forEach(([i, w], k) => { let a = 0, b = 0, c = 0, n = 0; for (let q = adjS[i]; q < adjS[i + 1]; q++) { const j = adjI[q]; a += R[j * 3]; b += R[j * 3 + 1]; c += R[j * 3 + 2]; n++; } const l = n ? 0.6 * w : 0; n = n || 1; T[k * 3] = R[i * 3] + l * (a / n - R[i * 3]); T[k * 3 + 1] = R[i * 3 + 1] + l * (b / n - R[i * 3 + 1]); T[k * 3 + 2] = R[i * 3 + 2] + l * (c / n - R[i * 3 + 2]); });
+    W.forEach(([i], k) => { R[i * 3] = T[k * 3]; R[i * 3 + 1] = T[k * 3 + 1]; R[i * 3 + 2] = T[k * 3 + 2]; }); } }
+{ const _hp = hmParams; hmParams = function (pl) { const r = _hp(pl), p = pl || (typeof player === 'function' && player()); r.fit = (p && p.posture && p.posture.hfit) || null; return r; }; }
+/* ---- fotoğraftan okuma ---- */
+function otGeo(b, r) { const F = b.FS && b.FS[r], C = b._C && b._C[r]; if (!F || !C || !C.M) return null; F.cam.setup(C.it.w, C.it.h); const q = F.cam.proj(F.ev.sk.J.pelvis), px = F.cam.focal / q[2] / 100; return { F, C, px, on: (x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < C.it.w && y < C.it.h && !!C.M.at(x, y); } }; }
+const otFig = G => { const f = pkFigAlpha(G.F, G.C.it); return (x, y) => f(Math.round(x), Math.round(y)); };
+function otRedo(b) { bump(); const ctx = getCtx(); for (const r in b.FS) { const F = b.FS[r]; if (!F) continue; F.ctx = ctx; F.ev.sk = fk(F.ev.pose, ctx.dims, { plant: true }); } }
+/* omuz başının üst kenarı: figür ile fotoğraf aynı sütunda (cm; + = figür yukarıda) */
+function otShoulder(b) { const d = []; for (const r of ['front', 'back']) { const G = otGeo(b, r); if (!G) continue; const fig = otFig(G), J = G.F.ev.sk.J; G.F.cam.setup(G.C.it.w, G.C.it.h); const a = G.F.cam.proj(J.acrR), c = G.F.cam.proj(J.acrL), mid = (a[0] + c[0]) / 2;
+    for (const q of [a, c]) for (const inw of [0.5, 2, 3.5]) { const x = q[0] + Math.sign(mid - q[0]) * inw * G.px, top = on => { for (let y = q[1] - 12 * G.px; y < q[1] + 8 * G.px; y++) if (on(x, y) && on(x, y + 2 * G.px)) return y; return null; }; if (G.on(x, q[1] - 12 * G.px)) continue; const t1 = top(G.on), t2 = top(fig); if (t1 != null && t2 != null) d.push((t1 - t2) / G.px); } }
+  d.sort((m, n) => m - n); return d.length >= 4 ? d[d.length >> 1] : null; }
+/* kalçanın en arka noktasının yüksekliği (yandan; cm; + = figür aşağıda) */
+function otButt(b) { const G = otGeo(b, 'side'); if (!G) return null; const fig = otFig(G), J = G.F.ev.sk.J; G.F.cam.setup(G.C.it.w, G.C.it.h); const q = G.F.cam.proj(J.pelvis), back = G.C.nr > 0 ? -1 : 1;
+  const apex = on => { const rows = []; for (let c = -9; c <= 16; c += 0.5) { const y = q[1] + c * G.px; for (let k = 30; k > 0; k -= 0.25) { const x = q[0] + back * k * G.px; if (on(x, y) && on(x - back * 2 * G.px, y)) { rows.push([y, k]); break; } } } if (rows.length < 20) return null; const m = Math.max(...rows.map(v => v[1])), t = rows.filter(v => v[1] > m - 0.6); return t.reduce((s, v) => s + v[0], 0) / t.length; };
+  const a = apex(G.on), f = apex(fig); return a == null || f == null ? null : (f - a) / G.px; }
+function otAuto(b, p) { const h = p.posture.hfit = p.posture.hfit || { dy: 0, dz: 0, nw: 1, v: 1 }; h.av = 3; h.sd = h.sd || 0; h.bh = h.bh || 0; h.th = h.th || 0; const say = []; otRedo(b);
+  for (let k = 0; k < 3; k++) { const d = otShoulder(b); if (d == null) { if (!k) say.push('omuz okunamadı'); break; } const n = clamp(h.sd + d * 0.8, -1, 3); if (Math.abs(n - h.sd) < 0.2) break; h.sd = Math.round(n * 10) / 10; otRedo(b); }
+  for (let k = 0; k < 3; k++) { const d = otButt(b); if (d == null || Math.abs(d) > 10) { if (!k) say.push('kalça okunamadı (şort)'); break; } const n = clamp(h.bh + d * 0.8, -3, 6); if (Math.abs(n - h.bh) < 0.4) break; h.bh = Math.round(n * 2) / 2; otRedo(b); }
+  if (h.oc == null) h.oc = 1; say.push('ense (saç örtüyor)');
+  if (h.sd >= 3) say.push('omuz sınırda'); if (h.bh >= 6 || h.bh <= -3) say.push('kalça (şort yüzünden kesin değil)'); h.say = say.join(', '); return h; }
+const OTP = { on: false };
+const OTP_LAB = { occ: 'Ense çıkıntısı', butt: 'Kalça tepesi' };
+/* figürün bugünkü noktaları (fotoğraf pikseli) */
+function otPts(b, r) { const G = otGeo(b, r); if (!G) return []; const fig = otFig(G), J = G.F.ev.sk.J; G.F.cam.setup(G.C.it.w, G.C.it.h); const back = G.C.nr > 0 ? -1 : 1, out = [];
+  const far = (q, y) => { for (let k = 30; k > 0; k -= 0.25) { const x = q[0] + back * k * G.px; if (fig(x, y) && fig(x - back * 2 * G.px, y)) return x; } return null; };
+  if (r === 'side') { const hd = G.F.cam.proj(J.head), y = hd[1], x = far(hd, y); if (x != null) out.push({ id: 'occ', q: [x, y] }); const pv = G.F.cam.proj(J.pelvis); let best = null; for (let c = -12; c <= 16; c += 0.5) { const yy = pv[1] + c * G.px, xx = far(pv, yy); if (xx != null && (!best || (xx - best[0]) * back > 0)) best = [xx, yy]; } if (best) out.push({ id: 'butt', q: best }); }
+  return out; }
+function otDrop(b, p, id, from, to, px, back) { const h = p.posture.hfit, r1 = v => Math.round(v * 10) / 10;
+  if (id === 'occ') h.oc = r1(clamp((h.oc == null ? 1 : h.oc) + (to[0] - from[0]) * back / px, -1, 3));
+  else if (id === 'butt') h.bh = r1(clamp((h.bh || 0) + (from[1] - to[1]) / px, -3, 8));
+  h.av = 3; bnRefit(p); }
+{ const _pd = pkDraw; pkDraw = function (O, F, p) { _pd(O, F, p); if (!OTP.on || !F || (O.r !== 'side')) return; const b = PKR.body; if (!b) return; O.otp = O.otd ? O.otp : otPts(b, O.r); const g = O.cv.getContext('2d'); g.save(); g.font = '700 12px Barlow, Arial'; for (const n of O.otp) { const x = O.ox + n.q[0] * O.f, y = O.oy + n.q[1] * O.f; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fillStyle = '#4dff9a'; g.fill(); g.strokeStyle = '#111'; g.stroke(); const t = OTP_LAB[n.id], w = g.measureText(t).width + 8; g.fillStyle = 'rgba(10,13,17,.85)'; const lx = x - w / 2; g.fillRect(lx, y + 10, w, 16); g.fillStyle = '#fff'; g.fillText(t, lx + 4, y + 22); } g.restore(); }; }
+{ const _pb = pkBind; pkBind = function (O, b, p, rd) { _pb(O, b, p, rd); if (O.r !== 'side') return; const cv = O.cv, down = cv.onpointerdown, move = cv.onpointermove, up = cv.onpointerup; const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.onpointerdown = e => { if (OTP.on && O.otp) { const q = pos(e); const n = O.otp.find(v => Math.hypot(O.ox + v.q[0] * O.f - q[0], O.oy + v.q[1] * O.f - q[1]) < 28); if (n) { try { cv.setPointerCapture(e.pointerId); } catch (er) { } O.otd = { n, start: q, from: n.q.slice() }; return; } } down && down(e); };
+  cv.onpointermove = e => { const d = O.otd; if (!d) return move && move(e); const q = pos(e); d.n.q = [d.from[0] + (q[0] - d.start[0]) / O.f, d.from[1] + (q[1] - d.start[1]) / O.f]; rd(); };
+  cv.onpointerup = cv.onpointercancel = e => { const d = O.otd; if (!d) return up && up(e); O.otd = null; const G = otGeo(b, O.r); if (Math.hypot(d.n.q[0] - d.from[0], d.n.q[1] - d.from[1]) > 1) otDrop(b, p, d.n.id, d.from, d.n.q, G.px, G.C.nr > 0 ? -1 : 1); onRender(); }; }; }
+function otUI(B, p) { B.querySelector('#otBox')?.remove(); const h = p.posture.hfit || {}; const btn = (d, t) => `<button ${d} style="padding:8px 12px">${t}</button>`;
+  const pm = (k, lab, val) => `<span style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 4px 0"><b style="min-width:92px">${lab}</b>${btn(`data-fit="${k}|-1"`, '−')}<b style="min-width:42px;text-align:center">${val}</b>${btn(`data-fit="${k}|1"`, '+')}</span>`;
+  const el = document.createElement('div'); el.id = 'otBox'; el.innerHTML = `<div class="cd"><h3>Omuz ve kalça</h3><p>Program fotoğraftan oturtur; yalnız tutmayan yeri düzelt. Toplam boy değişmez.</p>${h.say ? `<p style="color:#e8d48a">Kontrol et: ${h.say}</p>` : ''}${pm('sd', 'Omuz köşesi', (-(h.sd || 0)).toFixed(1))}${pm('bh', 'Kalça yüksekliği', (h.bh || 0).toFixed(1))}${pm('th', 'Uyluk boyu', (h.th || 0).toFixed(1))}${pm('oc', 'Ense çıkıntısı', (h.oc == null ? 1 : h.oc).toFixed(1))}<div class="rw" style="margin-top:8px">${btn(`data-otp="1"`, '📍 Noktaları sürükle')}</div>${OTP.on ? '<p style="color:#ffd666">Yeşil noktaları fotoğrafta doğru yere çek: yandan ense çıkıntısı ve kalça tepesi.</p>' : ''}</div>`;
+  const sb = B.querySelector('#sacBox'); if (sb) sb.insertAdjacentElement('afterend', el); else B.appendChild(el); }
+{ const _ui = pkBodyUI; pkBodyUI = async function (B, s, p, nx) { const r = await _ui(B, s, p, nx); const b = PKR.body; if (r && b && b.FS && B.querySelector('[data-pk]')) { if (!p.posture.hfit || p.posture.hfit.av !== 3) { try { otAuto(b, p); bnRefit(p); } catch (e) { console.warn('oturtma', e); } } otUI(B, p); setTimeout(() => PKU.rd && PKU.rd(), 80); } return r; }; }
+{ const _cl = pkBodyClick; pkBodyClick = function (d, b, s) { if ('otp' in d) { OTP.on = !OTP.on; if (OTP.on) { BN.on = false; PKU.man = false; } onRender(); return true; } if ('fit' in d) { const p = player(), [k, sg] = d.fit.split('|'), h = p.posture.hfit = p.posture.hfit || { dy: 0, dz: 0, nw: 1, v: 1 }; const st = { sd: -0.3, bh: 0.5, th: 0.5, oc: 0.4 }[k], lim = { sd: [-1, 3], bh: [-3, 8], th: [-3, 3], oc: [-1, 3] }[k]; h[k] = Math.round(clamp((h[k] == null ? (k === 'oc' ? 1 : 0) : h[k]) + st * +sg, lim[0], lim[1]) * 10) / 10; h.av = 3; bnRefit(p); onRender(); return true; } return _cl(d, b, s); }; }
+/* ideal modelde bilek, yuvarlanma başında hâlâ geride: bükülme dirsekten sonra gelir (zincir kendi içinde tutarlı) */
+function otIdealFix(s) { const f = s && s.ideal; if (!f || !f.phases) return false; const g = n => f.phases.find(q => q.name === n), a = g('Tetik Noktası'), m = g('Yuvarlanma Başı'), r = g('Bırakış'); if (!a || !m || !r || !(a.pose.wrER > r.pose.wrER)) return false; const want = Math.round((a.pose.wrER - 0.2 * (a.pose.wrER - r.pose.wrER)) * 10) / 10; if (!(m.pose.wrER < want - 1)) return false; m.pose.wrER = want; return true; }
+{ const _ss = syncSignals; syncSignals = function (s, form, ctx, force) { if (s && form === s.ideal && otIdealFix(s)) { bump(); APP.dirty = true; } return _ss.apply(this, arguments); }; }
+{ const _or = onRender; onRender = function () { try { const s = typeof session === 'function' && session(); if (s && otIdealFix(s)) { bump(); APP.dirty = true; } } catch (e) { } return _or.apply(this, arguments); }; }
 
 
 </script>
