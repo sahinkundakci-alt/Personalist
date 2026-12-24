@@ -11209,7 +11209,7 @@ function hmParams(pl) {
 }
 /* dinlenme duruşunda gövde: belirginlik + kas hacmi + kalınlık; şort gövdeyle birlikte kayar */
 function hmMix(prm) {
-  const vol = prm.vol || new Float32Array(38), key = prm.kid.toFixed(3) + '|' + (prm.g || 1).toFixed(3) + '|' + (prm.def ?? 0.45).toFixed(3) + '|' + Array.from(vol, x => x.toFixed(2)).join(',') + '|' + ((prm.fit && prm.fit.bh) || 0) + '|' + ((prm.fit && prm.fit.sd) || 0) + '|' + ((prm.fit && prm.fit.oc != null) ? prm.fit.oc : 1) + '|' + ((prm.fit && prm.fit.tz) || 0);
+  const vol = prm.vol || new Float32Array(38), key = prm.kid.toFixed(3) + '|' + (prm.g || 1).toFixed(3) + '|' + (prm.def ?? 0.45).toFixed(3) + '|' + Array.from(vol, x => x.toFixed(2)).join(',') + '|' + ((prm.fit && prm.fit.bh) || 0) + '|' + ((prm.fit && prm.fit.sd) || 0) + '|' + ((prm.fit && prm.fit.oc != null) ? prm.fit.oc : 1) + '|' + ((prm.fit && prm.fit.tz) || 0) + '|' + ((prm.fit && prm.fit.wl) || 0);
   if (HMF.key === key) return; HMF.key = key;
   const { V, S, R, NV, nbody: nb, nbox, nv, reg, TA, dmask, cov } = HMF, def = prm.def ?? 0.45, g = prm.g || 1, REG = HMF.REG;
   const amp = REG.map(r => HM_REG_AMP[r] || 0.008);
@@ -12409,9 +12409,9 @@ async function ozEncode(Pl, cv, onProg) { if (typeof filmPickCodec !== 'function
   for (let i = 0; i < N; i++) { if (OZREC.stop || err) break; ozDocFrame(Pl, i / FPS, cv); const vf = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); ve.encode(vf, { keyFrame: i % 60 === 0 }); vf.close();
     if (ve.encodeQueueSize > 6) await new Promise(r => { const f = () => ve.encodeQueueSize > 3 ? setTimeout(f, 5) : r(); f(); }); if (i % 3 === 0) { onProg && onProg(i, N); await new Promise(r => setTimeout(r, 0)); } }
   try { await ve.flush(); ve.close(); } catch (e) { err = e; } if (OZREC.stop) return false; if (err || !avcC || !samples.length) { if (err) console.warn(err); return null; }
-  const dur = 1000; samples.forEach((x, i) => { const pts = Math.round(x.pts * FPS / 1e6); x.cts = (pts - i) * dur; }); return mp4Mux({ w: W, h: H, ts: FPS * dur, dur, samples, avcC }, null); }
+  const dur = 1000; samples.forEach((x, i) => { const pts = Math.round(x.pts * FPS / 1e6); x.cts = (pts - i) * dur; }); return mp4Mux({ w: W, h: H, ts: FPS * dur, dur, samples, avcC }, await ozAudio(Pl)); }
 /* yedek: gerçek zamanlı kayıt (kare kare desteklenmiyorsa) */
-function ozRealtime(Pl, cv, info) { return new Promise(res => { if (!cv.captureStream || typeof MediaRecorder === 'undefined') { toast('Bu tarayıcı video kaydı desteklemiyor.'); return res(null); } const st = cv.captureStream(30), mt = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm'; const rec = new MediaRecorder(st, { mimeType: mt, videoBitsPerSecond: 6e6 }), parts = [];
+function ozRealtime(Pl, cv, info) { return new Promise(res => { if (Pl.scenes.some(x => x.rec)) { toast('Sesli video bu cihazda kaydedilemedi; sessiz video üretilmedi.', 8000); return res(null); } if (!cv.captureStream || typeof MediaRecorder === 'undefined') { toast('Bu tarayıcı video kaydı desteklemiyor.'); return res(null); } const st = cv.captureStream(30), mt = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm'; const rec = new MediaRecorder(st, { mimeType: mt, videoBitsPerSecond: 6e6 }), parts = [];
   rec.ondataavailable = ev => ev.data.size && parts.push(ev.data); rec.onstop = () => res(OZREC.stop ? null : new Blob(parts, { type: mt })); rec.start(500); const t0 = performance.now(); const step = () => { const t = (performance.now() - t0) / 1000; ozDocFrame(Pl, Math.min(t, Pl.total), cv); if (info) info.textContent = `● Gerçek zamanlı kayıt · %${Math.round(Math.min(1, t / Pl.total) * 100)} · ekranı açık tut`; if (t < Pl.total && !OZREC.stop) requestAnimationFrame(step); else setTimeout(() => rec.stop(), 300); }; step(); }); }
 { const st = document.createElement('style'); st.textContent = `.ozdoc{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.86);display:flex;align-items:center;justify-content:center}.ozdoc .ozb{display:flex;flex-direction:column;align-items:center;gap:8px;max-height:100vh}
 .ozdoc canvas{height:min(78vh,1280px);width:auto;border-radius:10px;background:#000}.ozdoc .ozc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.ozdoc button{background:#1e232b;color:#fff;border:1px solid #39404b;border-radius:8px;padding:8px 12px;font:700 14px Barlow,Arial}.ozdoc .ozi{color:#8a94a3;font:600 12px Barlow,Arial}`; document.head.appendChild(st); }
@@ -12703,7 +12703,7 @@ function vkBind() { const el = document.getElementById('vidKind'); if (!el) retu
 openFilm = function () { if (APP.settings.vidKind3d && (APP.settings.vidKind || 'foto') === 'film' && _openFilm3D) { const r = _openFilm3D(); try { const mb = document.getElementById('mBody'); if (mb && !document.getElementById('vidKind')) mb.insertAdjacentHTML('afterbegin', VK_SEL()); vkBind(); } catch (e) { } return r; } return openPhotoDoc(); };
 async function openPhotoDoc() {
   const s = session(), p = player(); openModal(`🎬 Analiz Videosu · ${p.name || 'Sporcu'}`, `${VK_SEL()}<div style="text-align:center;color:#8a94a3;font-size:13px" id="ozProg">Hazırlanıyor…</div>`, ''); vkBind();
-  const Pl = await ozDocPrep(s); if (!document.getElementById('ozProg')) return; const base = (Pl.name || 'sporcu').replace(/\s+/g, '_');
+  const Pl = await ozDocPrep(s); if (!document.getElementById('ozProg')) return; OZS.pl = Pl; const base = (Pl.name || 'sporcu').replace(/\s+/g, '_');
   document.getElementById('mBody').innerHTML = `${VK_SEL()}<canvas id="ozPrev" width="${OZD.W}" height="${OZD.H}" style="width:100%;max-width:340px;display:block;margin:0 auto;border-radius:10px;background:#000"></canvas>
     <p class="note" style="text-align:center;margin:.5rem 0 0" id="ozProg">${Math.round(Pl.total)} sn · 9:16 · 720×1280 · gerçek fotoğraflar, yakın çekimler, tahtaya yazılan notlar · ses yok (CapCut'ta "metinden sese")</p>`; vkBind();
   document.getElementById('mFoot').innerHTML = `<button class="btn" id="ozPlay">▶ Önizle</button><button class="btn" id="ozSrt">⬇ Altyazı (.srt)</button><button class="btn" id="ozTxt">⬇ Seslendirme metni</button><button class="btn" id="ozShare" style="display:none">📤 Paylaş</button><button class="btn primary" id="ozRec">⬇ Kaydet ve İndir</button>`;
@@ -13285,7 +13285,7 @@ function slowFactor(tA) {
 /* ===== Uygulama içi güncelleme uyarısı (yalnız Android uygulaması) =====
    Açılışta internet varsa GitHub'daki son APK sürümüne bakar; yenisi varsa bant çıkar. "Güncelle" APK'yı indirir,
    Android'in kurulum ekranı açılır (bir "Yükle" dokunuşu; veriler kalır). İnternet yoksa sessizce atlanır. */
-const APP_VER = '9.64';
+const APP_VER = '9.65';
 const APK_URL = 'https://github.com/sahinkundakci-alt/Personalist/releases/latest/download/Personalist-PRO.apk';
 const verGt = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < Math.max(A.length, B.length); i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
 async function updCheck(force) {
@@ -19610,9 +19610,10 @@ document.addEventListener('click', e => { const t = e.target.closest && e.target
 const otB = (v, c, w) => Math.abs(v - c) >= w ? 0 : Math.cos((v - c) / w * Math.PI / 2) ** 2;
 const otS = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 /* dinlenme duruşundaki derinin biçimi (şort deriyle birlikte kayar) */
-function hmShape(R, fit) { const { V, nbody: nb, adjS, adjI } = HMF, bh = ((fit && fit.bh) || 0) / 100, sd = 0.010 + ((fit && fit.sd) || 0) / 100, oc = (fit && fit.oc != null ? fit.oc : 1) / 100, tz = ((fit && fit.tz) || 0) / 100;
+function hmShape(R, fit) { const { V, nbody: nb, adjS, adjI } = HMF, bh = ((fit && fit.bh) || 0) / 100, sd = 0.010 + ((fit && fit.sd) || 0) / 100, oc = (fit && fit.oc != null ? fit.oc : 1) / 100, tz = ((fit && fit.tz) || 0) / 100, wl = ((fit && fit.wl) || 0) / 100;
   for (let i = 0; i < nb; i++) { const x = V[i * 3], y = V[i * 3 + 1], z = V[i * 3 + 2], ax = Math.abs(x);
-    if (bh && z < -0.025 && ax < 0.21 && y > 0.79 && y < 1.11) { const w = otS((-z - 0.025) / 0.05); R[i * 3 + 1] += bh * otB(y, 0.945, 0.15) * w; R[i * 3 + 2] += w * bh * (0.3 * otB(y, 0.88, 0.085) - 0.22 * otB(y, 1.0, 0.075)); }
+    if (bh && z < -0.025 && ax < 0.21 && y > 0.79 && y < 1.11) R[i * 3 + 1] += bh * otB(y, 0.945, 0.15) * otS((-z - 0.025) / 0.05);
+    if (wl && ax < 0.21 && y > 0.98 && y < 1.24) { const w = otB(y, 1.11, 0.13) * (1 - otS((ax - 0.18) / 0.03)); R[i * 3] += 0.5 * wl * w * clamp(x / 0.06, -1, 1); R[i * 3 + 2] += 0.35 * wl * w * clamp((z + 0.01) / 0.05, -1, 1); }
     if (y > 1.43 && y < 1.63) { R[i * 3 + 1] -= sd * otB(ax, 0.205, 0.075) * otS((y - 1.44) / 0.09); R[i * 3 + 1] += (0.014 + tz) * otB(ax, 0.088, 0.058) * otS((y - 1.50) / 0.05) * (1 - otS((y - 1.60) / 0.03)); } }
   /* kafatasının arka çıkıntısı ve altında ense çukuru */
   for (let i = 0; i < nb; i++) { const x = V[i * 3], y = V[i * 3 + 1], z = V[i * 3 + 2], ax = Math.abs(x);
@@ -19655,19 +19656,17 @@ function sacFit(b, p) { const a = sacOf(p); if (a.m === 'yok') return false; a.s
 function otShoulder(b) { const d = []; for (const r of ['front']) { const G = otGeo(b, r); if (!G) continue; const fig = otFig(G), J = G.F.ev.sk.J; G.F.cam.setup(G.C.it.w, G.C.it.h); const a = G.F.cam.proj(J.acrR), c = G.F.cam.proj(J.acrL), mid = (a[0] + c[0]) / 2;
     for (const q of [a, c]) for (const inw of [0.5, 2, 3.5]) { const x = q[0] + Math.sign(mid - q[0]) * inw * G.px, top = on => { for (let y = q[1] - 12 * G.px; y < q[1] + 8 * G.px; y++) if (on(x, y) && on(x, y + 2 * G.px)) return y; return null; }; if (G.on(x, q[1] - 12 * G.px)) continue; const t1 = top(G.on), t2 = top(fig); if (t1 != null && t2 != null) d.push((t1 - t2) / G.px); } }
   d.sort((m, n) => m - n); return d.length >= 4 ? d[d.length >> 1] : null; }
-/* kalçanın en arka noktasının yüksekliği (yandan; cm; + = figür aşağıda) */
 function otButt(b) { const G = otGeo(b, 'side'); if (!G) return null; const fig = otFig(G), J = G.F.ev.sk.J; G.F.cam.setup(G.C.it.w, G.C.it.h); const q = G.F.cam.proj(J.pelvis), back = G.C.nr > 0 ? -1 : 1;
   const apex = on => { const rows = []; for (let c = -9; c <= 16; c += 0.5) { const y = q[1] + c * G.px; for (let k = 30; k > 0; k -= 0.25) { const x = q[0] + back * k * G.px; if (on(x, y) && on(x - back * 2 * G.px, y)) { rows.push([y, k]); break; } } } if (rows.length < 20) return null; const m = Math.max(...rows.map(v => v[1])), t = rows.filter(v => v[1] > m - 0.6); return t.reduce((s, v) => s + v[0], 0) / t.length; };
   const a = apex(G.on), f = apex(fig); return a == null || f == null ? null : (f - a) / G.px; }
 function otAuto(b, p) { const h = p.posture.hfit = p.posture.hfit || { dy: 0, dz: 0, nw: 1, v: 1 }; h.av = 4; h.sd = h.sd || 0; h.tz = 0; h.bsc = 0; if (b.FS.back) otPose(b.FS.back, p); h.bh = h.bh || 0; h.th = h.th || 0; const say = []; otRedo(b);
   { const d = otFace(b); if (d == null) say.push('yüz okunamadı'); else if (Math.abs(d) > 0.3) { h.dz = Math.round(clamp((h.dz || 0) + d, -3, 3) * 100) / 100; otRedo(b); } }
   for (let k = 0; k < 3; k++) { const d = otShoulder(b); if (d == null) { if (!k) say.push('omuz okunamadı'); break; } const n = clamp(h.sd + d * 0.8, -1, 3); if (Math.abs(n - h.sd) < 0.2) break; h.sd = Math.round(n * 10) / 10; otRedo(b); }
-  for (let k = 0; k < 3; k++) { const d = otButt(b); if (d == null || Math.abs(d) > 10) { if (!k) say.push('kalça okunamadı (şort)'); break; } const n = clamp(h.bh + d * 0.8, -3, 6); if (Math.abs(n - h.bh) < 0.4) break; h.bh = Math.round(n * 2) / 2; otRedo(b); }
   for (let k = 0; k < 3; k++) { const d = otSlope(b, 'front'); if (d == null || Math.abs(d) < 0.3) break; h.tz = Math.round(clamp(h.tz + d * 0.9, -1, 2.5) * 10) / 10; otRedo(b); }
   for (let k = 0; k < 4; k++) { const d = otSlope(b, 'back'); if (d == null) { if (!k) say.push('arkadan omuz okunamadı'); break; } if (Math.abs(d) < 0.4) break; h.bsc = Math.round(clamp(h.bsc + d * 1.1, -3, 6) * 10) / 10; otPose(b.FS.back, p); otRedo(b); }
   try { sacFit(b, p); } catch (e) { console.warn('saç', e); }
   if (h.oc == null) h.oc = 1; say.push('ense (saç örtüyor)');
-  if (h.sd >= 3) say.push('omuz sınırda'); if (h.bh >= 6 || h.bh <= -3) say.push('kalça (şort yüzünden kesin değil)'); h.say = say.join(', '); return h; }
+  if (h.sd >= 3) say.push('omuz sınırda'); h.say = say.join(', '); return h; }
 const OTP = { on: false };
 const OTP_LAB = { occ: 'Ense çıkıntısı', butt: 'Kalça tepesi', chin: 'Çene seviyesi', nb: 'Boyun dibi', top: 'Saç tepe', hb: 'Saç arka', hw: 'Saç yan' };
 /* figürün bugünkü noktaları (fotoğraf pikseli) */
@@ -19679,7 +19678,7 @@ function otPts(b, r) { const G = otGeo(b, r); if (!G) return []; const fig = otF
   return out; }
 function otDrop(b, p, id, from, to, px, back) { const h = p.posture.hfit, r1 = v => Math.round(v * 10) / 10;
   if (id === 'occ') h.oc = r1(clamp((h.oc == null ? 1 : h.oc) + (to[0] - from[0]) * back / px, -1, 3));
-  else if (id === 'butt') h.bh = r1(clamp((h.bh || 0) + (from[1] - to[1]) / px, -3, 8));
+  else if (id === 'butt') h.bh = r1(clamp((h.bh || 0) + (from[1] - to[1]) / px, -3, 4));
   else if (id === 'chin') h.dy = r1(clamp((h.dy || 0) + (from[1] - to[1]) / px, -4, 5));
   else if (id === 'nb') h.tz = r1(clamp((h.tz || 0) + (from[1] - to[1]) / px, -1, 2.5));
   else { const a = sacOf(p), G = otGeo(b, id === 'hw' ? 'front' : 'side'), c = G.F.cam.proj(G.F.ev.sk.J.head), ax = id === 'top' ? 1 : 0, k = Math.abs(to[ax] - c[ax]) / Math.max(1, Math.abs(from[ax] - c[ax])), key = { top: 'sy', hb: 'sz', hw: 'sx' }[id]; a[key] = Math.round(clamp(a[key] * k, 0.85, 1.8) * 100) / 100; a.fit = 1; p.head.model = a; }
@@ -19694,14 +19693,86 @@ function otDrop(b, p, id, from, to, px, back) { const h = p.posture.hfit, r1 = v
   cv.onpointerup = cv.onpointercancel = e => { const d = O.otd; if (!d) return up && up(e); O.otd = null; const G = otGeo(b, O.r); if (Math.hypot(d.n.q[0] - d.from[0], d.n.q[1] - d.from[1]) > 1) otDrop(b, p, d.n.id, d.from, d.n.q, G.px, G.C.nr > 0 ? -1 : 1); onRender(); }; }; }
 function otUI(B, p) { B.querySelector('#otBox')?.remove(); const h = p.posture.hfit || {}; const btn = (d, t) => `<button ${d} style="padding:8px 12px">${t}</button>`;
   const pm = (k, lab, val) => `<span style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 4px 0"><b style="min-width:92px">${lab}</b>${btn(`data-fit="${k}|-1"`, '−')}<b style="min-width:42px;text-align:center">${val}</b>${btn(`data-fit="${k}|1"`, '+')}</span>`;
-  const el = document.createElement('div'); el.id = 'otBox'; el.innerHTML = `<div class="cd"><h3>Omuz ve kalça</h3><p>Program fotoğraftan oturtur; yalnız tutmayan yeri düzelt. Toplam boy değişmez.</p>${h.say ? `<p style="color:#e8d48a">Kontrol et: ${h.say}</p>` : ''}${pm('sd', 'Omuz köşesi', (-(h.sd || 0)).toFixed(1))}${pm('bh', 'Kalça yüksekliği', (h.bh || 0).toFixed(1))}${pm('th', 'Uyluk boyu', (h.th || 0).toFixed(1))}${pm('oc', 'Ense çıkıntısı', (h.oc == null ? 1 : h.oc).toFixed(1))}${pm('tz', 'Trapez', (h.tz || 0).toFixed(1))}${pm('bsc', 'Arka fotoda omuz', (h.bsc || 0).toFixed(1))}<div class="rw" style="margin-top:8px">${btn(`data-otp="1"`, '📍 Noktaları sürükle')}</div>${OTP.on ? '<p style="color:#ffd666">Yeşil noktaları fotoğrafta doğru yere çek: yandan saç (tepe, arka), çene ve boyun dibi çizgileri, ense, kalça; önden saçın yanı. Göz çizgisi kontrol içindir.</p>' : ''}</div>`;
+  const el = document.createElement('div'); el.id = 'otBox'; el.innerHTML = `<div class="cd"><h3>Omuz ve kalça</h3><p>Program fotoğraftan oturtur; yalnız tutmayan yeri düzelt. Toplam boy değişmez.</p>${h.say ? `<p style="color:#e8d48a">Kontrol et: ${h.say}</p>` : ''}${pm('sd', 'Omuz köşesi', (-(h.sd || 0)).toFixed(1))}${pm('bh', 'Kalça yüksekliği', (h.bh || 0).toFixed(1))}${pm('wl', 'Bel kalınlığı', (h.wl || 0).toFixed(1))}${pm('th', 'Uyluk boyu', (h.th || 0).toFixed(1))}${pm('oc', 'Ense çıkıntısı', (h.oc == null ? 1 : h.oc).toFixed(1))}${pm('tz', 'Trapez', (h.tz || 0).toFixed(1))}${pm('bsc', 'Arka fotoda omuz', (h.bsc || 0).toFixed(1))}<div class="rw" style="margin-top:8px">${btn(`data-otp="1"`, '📍 Noktaları sürükle')}</div>${OTP.on ? '<p style="color:#ffd666">Yeşil noktaları fotoğrafta doğru yere çek: yandan saç (tepe, arka), çene ve boyun dibi çizgileri, ense, kalça; önden saçın yanı. Göz çizgisi kontrol içindir.</p>' : ''}</div>`;
   const sb = B.querySelector('#sacBox'); if (sb) sb.insertAdjacentElement('afterend', el); else B.appendChild(el); }
 { const _ui = pkBodyUI; pkBodyUI = async function (B, s, p, nx) { const r = await _ui(B, s, p, nx); const b = PKR.body; if (r && b && b.FS && B.querySelector('[data-pk]')) { if (!p.posture.hfit || p.posture.hfit.av !== 4) { try { otAuto(b, p); bnRefit(p); } catch (e) { console.warn('oturtma', e); } } else { if (b.FS.back && otPose(b.FS.back, p)) otRedo(b); if (!sacOf(p).fit) { try { sacFit(b, p); } catch (e) { console.warn('saç', e); } } } otUI(B, p); setTimeout(() => PKU.rd && PKU.rd(), 80); } return r; }; }
-{ const _cl = pkBodyClick; pkBodyClick = function (d, b, s) { if ('otp' in d) { OTP.on = !OTP.on; if (OTP.on) { BN.on = false; PKU.man = false; } onRender(); return true; } if ('fit' in d) { const p = player(), [k, sg] = d.fit.split('|'), h = p.posture.hfit = p.posture.hfit || { dy: 0, dz: 0, nw: 1, v: 1 }; const st = { sd: -0.3, bh: 0.5, th: 0.5, oc: 0.4, tz: 0.4, bsc: 0.5 }[k], lim = { sd: [-1, 3], bh: [-3, 8], th: [-3, 3], oc: [-1, 3], tz: [-1, 2.5], bsc: [-3, 6] }[k]; h[k] = Math.round(clamp((h[k] == null ? (k === 'oc' ? 1 : 0) : h[k]) + st * +sg, lim[0], lim[1]) * 10) / 10; h.av = 4; bnRefit(p); onRender(); return true; } return _cl(d, b, s); }; }
+{ const _cl = pkBodyClick; pkBodyClick = function (d, b, s) { if ('otp' in d) { OTP.on = !OTP.on; if (OTP.on) { BN.on = false; PKU.man = false; } onRender(); return true; } if ('fit' in d) { const p = player(), [k, sg] = d.fit.split('|'), h = p.posture.hfit = p.posture.hfit || { dy: 0, dz: 0, nw: 1, v: 1 }; const st = { sd: -0.3, bh: 0.5, th: 0.5, oc: 0.4, tz: 0.4, bsc: 0.5, wl: 0.5 }[k], lim = { sd: [-1, 3], bh: [-3, 4], th: [-3, 3], oc: [-1, 3], tz: [-1, 2.5], bsc: [-3, 6], wl: [-2, 6] }[k]; h[k] = Math.round(clamp((h[k] == null ? (k === 'oc' ? 1 : 0) : h[k]) + st * +sg, lim[0], lim[1]) * 10) / 10; h.av = 4; bnRefit(p); onRender(); return true; } return _cl(d, b, s); }; }
 /* ideal modelde bilek, yuvarlanma başında hâlâ geride: bükülme dirsekten sonra gelir (zincir kendi içinde tutarlı) */
 function otIdealFix(s) { const f = s && s.ideal; if (!f || !f.phases) return false; const g = n => f.phases.find(q => q.name === n), a = g('Tetik Noktası'), m = g('Yuvarlanma Başı'), r = g('Bırakış'); if (!a || !m || !r || !(a.pose.wrER > r.pose.wrER)) return false; const want = Math.round((a.pose.wrER - 0.2 * (a.pose.wrER - r.pose.wrER)) * 10) / 10; if (!(m.pose.wrER < want - 1)) return false; m.pose.wrER = want; return true; }
 { const _ss = syncSignals; syncSignals = function (s, form, ctx, force) { if (s && form === s.ideal && otIdealFix(s)) { bump(); APP.dirty = true; } return _ss.apply(this, arguments); }; }
 { const _or = onRender; onRender = function () { try { const s = typeof session === 'function' && session(); if (s && otIdealFix(s)) { bump(); APP.dirty = true; } } catch (e) { } return _or.apply(this, arguments); }; }
+
+/* v9.65 analiz videosuna kendi sesinle seslendirme: her paragraf ayrı kayıt, kendi sahnesinde çalar.
+   Kayıtlar cihazda (VDB, tam yedeğe girer). Paragrafın hesaplanan metni değişirse eski kayıt kullanılmaz. */
+const OZS = { buf: {}, rec: null, open: false, src: [] };
+const ozKey = x => [x.k, x.ph || '', x.row ? x.row.k : ''].join('~');
+const ozVk = (s, k) => s.id + '|oz|' + k;
+{ const _plan = ozDocPlan; ozDocPlan = function (s) { const Pl = _plan(s), S = Pl.s; let at = 0; const seen = {};
+  for (const x of Pl.scenes) { const b = ozKey(x); seen[b] = (seen[b] || 0) + 1; const k = x.key = b + (seen[b] > 1 ? '~' + seen[b] : ''); x.gen = x.say; const e = S.ozTxt && S.ozTxt[k];
+    if (e && e.gen === x.gen && e.text) { x.say = e.text; x.chunks = ozChunks(e.text); x.rchunks = x.chunks; x.d = Math.max(x.d, e.text.length / OZD.cps + 0.8); x.edited = true; }
+    const r = S.ozRec && S.ozRec[k]; x.rec = null; x.stale = false;
+    if (r) { if (r.text === x.say) { x.rec = r; x.d = Math.max(x.d, r.dur + 0.8); } else x.stale = true; }
+    x.at = at; at += x.d; }
+  Pl.total = at; return Pl; }; }
+const ozAC = () => docDac();
+async function ozLoad(Pl) { for (const x of Pl.scenes) { if (!x.rec) continue; const k = ozVk(Pl.s, x.key); if (OZS.buf[k] && OZS.buf[k].id === x.rec.id) continue;
+    try { const b = await VDB.get(k); if (!b) continue; const buf = await docDecode(b); if (!buf) continue; let pk = 0; for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > pk) pk = a; } }
+      OZS.buf[k] = { buf, id: x.rec.id, gain: pk > 0.01 ? Math.min(4, 0.9 / pk) : 1 }; } catch (e) { console.warn('seslendirme', e); } } }
+function ozSchedule(ac, out, Pl, t0) { const list = []; for (const x of Pl.scenes) { if (!x.rec) continue; const q = OZS.buf[ozVk(Pl.s, x.key)]; if (!q) continue; const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = q.buf; g.gain.value = q.gain; src.connect(g); g.connect(out); src.start(t0 + x.at + 0.25); list.push(src); } return list; }
+function ozStopSound() { for (const s of OZS.src) { try { s.stop(); } catch (e) { } } OZS.src = []; }
+function ozPlaySound(Pl) { ozStopSound(); const ac = ozAC(); if (!ac) return; try { ac.resume(); } catch (e) { } OZS.src = ozSchedule(ac, ac.destination, Pl, ac.currentTime); }
+/* video dosyasının ses izi: tek kanal, 48 kHz, AAC (olmazsa Opus) */
+async function ozAudio(Pl) { if (!Pl.scenes.some(x => x.rec)) return null; await ozLoad(Pl);
+  const sr = 48000, ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, Math.ceil(Pl.total * sr), sr); if (!ozSchedule(ac, ac.destination, Pl, 0).length) throw new Error('ses kayıtları okunamadı');
+  const buf = await ac.startRendering(), data = buf.getChannelData(0); if (typeof AudioEncoder === 'undefined') throw new Error('bu cihazda ses kodlayıcı yok');
+  for (const [codec, kind] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]) { const cfg = { codec, sampleRate: sr, numberOfChannels: 1, bitrate: 96000 }; let ok = false; try { ok = (await AudioEncoder.isConfigSupported(cfg)).supported; } catch (e) { } if (!ok) continue;
+    const out = []; let desc = null, err = null; const ae = new AudioEncoder({ output: (c, m) => { const b = new Uint8Array(c.byteLength); c.copyTo(b); if (m && m.decoderConfig && m.decoderConfig.description && !desc) desc = filmU8(m.decoderConfig.description); out.push({ data: b, ts: c.timestamp, dur: c.duration }); }, error: e => { err = e; } });
+    ae.configure(cfg); for (let o = 0; o < data.length; o += 1024) { const n = Math.min(1024, data.length - o), ad = new AudioData({ format: 'f32-planar', sampleRate: sr, numberOfFrames: n, numberOfChannels: 1, timestamp: Math.round(o / sr * 1e6), data: data.slice(o, o + n) }); ae.encode(ad); ad.close(); if (ae.encodeQueueSize > 40) await new Promise(r => setTimeout(r, 4)); }
+    await ae.flush(); ae.close(); if (err || !out.length) continue;
+    if (kind === 'aac') return { sr, ch: 1, codec: 'aac', cfg: Array.from(desc || new Uint8Array([0x11, 0x88])), samples: out.map(x => ({ data: x.data, dur: 1024 })) };
+    const pre = desc && desc.length >= 12 ? desc[10] | (desc[11] << 8) : 312; return { sr, ch: 1, codec: 'opus', preSkip: pre, samples: out.map(x => ({ data: x.data, dur: Math.max(1, Math.round((x.dur || 20000) * sr / 1e6)) })) }; }
+  throw new Error('bu cihaz sesi kodlayamıyor'); }
+/* ---- panel ---- */
+async function ozRecStart(S, key, text, done) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') { toast('Bu cihazda kayıt alınamıyor.', 5000); return; }
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) { toast('Mikrofon açılamadı. Ayarlar → Uygulamalar → Personalist PRO → İzinler → Mikrofon.', 7000); return; }
+  const ch = [], mr = new MediaRecorder(st); mr.ondataavailable = e => { if (e.data && e.data.size) ch.push(e.data); };
+  mr.onstop = async () => { st.getTracks().forEach(t => t.stop()); const cancel = OZS.rec && OZS.rec.cancel; OZS.rec = null;
+    if (!cancel) try { const blob = new Blob(ch, { type: mr.mimeType || 'audio/webm' }), buf = await docDecode(blob); if (!buf || buf.duration < 0.5) throw new Error('çok kısa'); await VDB.put(ozVk(S, key), blob); S.ozRec = S.ozRec || {}; S.ozRec[key] = { id: Date.now(), dur: Math.round(buf.duration * 10) / 10, text }; persist(); APP.dirty = true; } catch (e) { console.warn(e); toast('Kayıt alınamadı, tekrar dene.', 4000); }
+    done(); };
+  mr.start(); OZS.rec = { mr, key, t0: Date.now() }; done(); }
+function ozRecStop(cancel) { const r = OZS.rec; if (!r) return; r.cancel = !!cancel; try { r.mr.stop(); } catch (e) { OZS.rec = null; } }
+function ozPanel(Pl, box, rebuild) {
+  const S = Pl.s, esc_ = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'), n = Pl.scenes.filter(x => x.rec).length, bs = (a, t, on) => `<button class="btn sm${on ? ' primary' : ''}" data-ozs="${a}">${t}</button>`;
+  box.innerHTML = `<div class="cd" style="margin-top:10px"><h3>🎙 Seslendirme · ${n}/${Pl.scenes.length} paragraf kayıtlı</h3><p>Paragrafı düzeltebilirsin, sonra Kaydet'e basıp oku, bitince Bitir. Ses kendi sahnesine konur; okuman uzunsa sahne uzar. Kaydı olmayan sahne yalnız altyazılıdır.</p>` +
+    Pl.scenes.map((x, i) => { const on = OZS.rec && OZS.rec.key === x.key; return `<div style="border-top:1px solid #333a44;padding:8px 0" data-ozk="${esc_(x.key)}"><b style="font-size:12px;color:#e8a23c">${i + 1} · ${esc_(x.tag || (i ? 'KAPANIŞ' : 'GİRİŞ'))}</b>${x.rec ? ` <span style="color:#4dd184;font-size:12px">✓ ${x.rec.dur} sn</span>` : ''}${x.stale ? ' <span style="color:#ff8a6b;font-size:12px">⚠ metin değişti, yeniden oku</span>' : ''}
+      <textarea rows="${Math.max(2, Math.ceil(x.say.length / 58) + 1)}" style="width:100%;box-sizing:border-box;margin:4px 0;background:#15181d;color:#eee;border:1px solid #39404b;border-radius:8px;padding:8px;font-size:15px" ${on ? 'readonly' : ''}>${esc_(x.say)}</textarea>
+      <div class="rw" style="display:flex;gap:6px;flex-wrap:wrap">${on ? bs('stop', '■ Bitir', true) + bs('cancel', 'Vazgeç') : bs('rec', x.rec ? '🎙 Yeniden kaydet' : '🎙 Kaydet') + (x.rec ? bs('play', '▶ Dinle') + bs('del', '🗑 Sil') : '') + (x.edited ? bs('reset', '↺ Programın metni') : '')}</div></div>`; }).join('') + '</div>';
+  const scene = el => { const d = el.closest('[data-ozk]'); return d && { d, x: Pl.scenes.find(q => q.key === d.dataset.ozk) }; };
+  const setTxt = (x, v) => { v = v.replace(/\s+/g, ' ').trim(); if (v === x.say) return false; S.ozTxt = S.ozTxt || {}; if (!v || v === x.gen) delete S.ozTxt[x.key]; else S.ozTxt[x.key] = { gen: x.gen, text: v }; persist(); APP.dirty = true; return true; };
+  box.onchange = e => { const q = scene(e.target); if (q && e.target.tagName === 'TEXTAREA' && setTxt(q.x, e.target.value)) rebuild(); };
+  box.onclick = async e => { const b = e.target.closest('[data-ozs]'); if (!b) return; const q = scene(b); if (!q) return; const a = b.dataset.ozs, x = q.x;
+    if (a === 'stop') return ozRecStop(false); if (a === 'cancel') return ozRecStop(true);
+    if (OZS.rec) { toast('Önce süren kaydı bitir.'); return; } if (OZREC.busy) { toast('Video kaydı sürüyor.'); return; } ozStopSound();
+    if (a === 'rec') { const v = q.d.querySelector('textarea').value.replace(/\s+/g, ' ').trim(); if (!v) return toast('Metin boş.'); setTxt(x, v); await ozRecStart(S, x.key, v, rebuild); }
+    else if (a === 'play') { await ozLoad(Pl); const c = OZS.buf[ozVk(S, x.key)], ac = ozAC(); if (!c || !ac) return toast('Kayıt açılamadı.'); try { ac.resume(); } catch (er) { } const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = c.buf; g.gain.value = c.gain; src.connect(g); g.connect(ac.destination); src.start(); OZS.src = [src]; }
+    else if (a === 'del') { if (S.ozRec) delete S.ozRec[x.key]; delete OZS.buf[ozVk(S, x.key)]; try { await VDB.del(ozVk(S, x.key)); } catch (er) { } persist(); APP.dirty = true; rebuild(); }
+    else if (a === 'reset') { if (S.ozTxt) delete S.ozTxt[x.key]; persist(); APP.dirty = true; rebuild(); } };
+}
+{ const _open = openPhotoDoc; openPhotoDoc = async function () { ozRecStop(true); ozStopSound(); OZS.pl = null; await _open();
+  const foot = document.getElementById('mFoot'), body = document.getElementById('mBody'), cv = document.getElementById('ozPrev'), play = document.getElementById('ozPlay'); if (!foot || !body || !cv || !play) return;
+  const s = session(); let Pl = OZS.pl; if (!Pl) return; const info = () => document.getElementById('ozProg');
+  const vb = document.createElement('button'); vb.className = 'btn'; vb.id = 'ozVoice'; vb.textContent = '🎙 Seslendirme'; foot.insertBefore(vb, document.getElementById('ozRec'));
+  const box = document.createElement('div'); box.id = 'ozVoiceBox'; body.appendChild(box);
+  /* videonun kendi planı yerinde güncellenir */
+  const sync = () => { if (!OZS.pl) return; const q = ozDocPlan(s); Object.assign(OZS.pl, q); Pl = OZS.pl; const i = info(), n = Pl.scenes.filter(x => x.rec).length, old = Pl.scenes.filter(x => x.stale).length; if (i) i.textContent = `${Math.round(Pl.total)} sn · 9:16 · 720×1280 · ${n ? `sesli: ${n}/${Pl.scenes.length} paragraf kendi sesin` : 'ses kaydı yok'}${old ? ` · ⚠ ${old} eski kayıt kullanılmıyor` : ''}`; };
+  const rebuild = () => { if (!document.body.contains(box)) return; sync(); const y = body.scrollTop; if (OZS.open) ozPanel(Pl, box, rebuild); else box.innerHTML = ''; body.scrollTop = y; };
+  vb.onclick = () => { if (OZS.rec) ozRecStop(false); OZS.open = !OZS.open; rebuild(); if (OZS.open) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const p0 = play.onclick; play.onclick = async () => { if (OZS.rec) return toast('Önce süren kaydı bitir.'); await ozLoad(Pl); p0(); ozPlaySound(Pl); };
+  const rb = document.getElementById('ozRec'), r0 = rb.onclick; rb.onclick = async () => { if (OZS.rec) return toast('Önce süren kaydı bitir.'); ozStopSound(); sync(); await r0(); };
+  rebuild(); }; }
+/* pencere kapanınca süren kayıt ve ses durur */
+setInterval(() => { if ((OZS.rec || OZS.src.length) && !document.getElementById('ozPrev')) { ozRecStop(true); ozStopSound(); } }, 1000);
 
 
 </script>

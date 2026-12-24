@@ -38,8 +38,9 @@ jobs:
       - name: Izinler, simge, acilis ekrani
         working-directory: app/android/app/src/main
         run: |
-          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />#' AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />#' AndroidManifest.xml
           grep -n "CAMERA" AndroidManifest.xml
+          grep -q "RECORD_AUDIO" AndroidManifest.xml
           rm -f res/drawable*/ic_launcher_background.xml res/drawable-v24/ic_launcher_foreground.xml
           cp -r ../../../../../android-res/* res/
           command -v convert > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick)
